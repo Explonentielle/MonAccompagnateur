@@ -14,7 +14,7 @@ import {
   resultatLabel,
   saveData,
 } from "@/lib/prospection";
-import type { ProspectionData, Resultat } from "@/lib/prospection";
+import type { ProspectionData, Resultat, RueStats } from "@/lib/prospection";
 
 type Notice = { kind: "ok" | "error"; text: string };
 
@@ -23,6 +23,20 @@ const inputClass =
 
 const secondaryButtonClass =
   "rounded-xl border border-black/15 bg-white px-4 py-3 text-sm font-semibold transition-colors hover:bg-black/5";
+
+function resultatEmoji(value: Resultat): string {
+  return RESULTATS.find((r) => r.value === value)?.emoji ?? "";
+}
+
+function rueMetrics(s: RueStats): [string, number][] {
+  return [
+    ["Vues", s.vues],
+    ["Absents", s.absents],
+    ["Discussions", s.discussions],
+    ["RDV proposés", s.rdvProposes],
+    ["RDV obtenus", s.rdvObtenus],
+  ];
+}
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("fr-FR", {
@@ -160,75 +174,82 @@ export default function ProspectionApp() {
   ];
 
   return (
-    <section className="mx-auto w-full max-w-xl space-y-6 px-4 py-6">
+    <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:space-y-8 lg:py-10">
       {/* Bandeau objectif */}
-      <div className="rounded-3xl bg-[color-mix(in_srgb,var(--color-primary-dark)_55%,black)] p-5 text-white">
-        <p className="text-xs font-semibold uppercase tracking-[0.25em] text-white/70">Votre accompagnateur</p>
-        <h1 className="mt-2 text-3xl font-extrabold leading-tight">Prospection terrain</h1>
-
-        <div className="mt-4 flex items-center justify-between gap-3">
-          {editingObjectif ? (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                saveObjectif();
-              }}
-            >
-              <label htmlFor="objectif" className="text-lg">
-                Objectif :
-              </label>
-              <input
-                id="objectif"
-                type="number"
-                min={1}
-                inputMode="numeric"
-                autoFocus
-                value={objectifDraft}
-                onChange={(event) => setObjectifDraft(event.target.value)}
-                className="w-20 rounded-lg border border-white/30 bg-white/10 px-2 py-1 text-lg text-white outline-none focus:border-white"
-              />
-              <button type="submit" className="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-black">
-                OK
-              </button>
-            </form>
-          ) : (
-            <>
-              <p className="text-lg">
-                Objectif : {stats.total} / {data.objectif} portes
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setObjectifDraft(String(data.objectif));
-                  setEditingObjectif(true);
-                }}
-                className="rounded-xl border border-white/40 px-4 py-2 text-base font-semibold transition-colors hover:bg-white/10"
-              >
-                Modifier
-              </button>
-            </>
-          )}
+      <div className="rounded-3xl bg-[color-mix(in_srgb,var(--color-primary-dark)_55%,black)] p-5 text-white sm:p-7 lg:grid lg:grid-cols-[1fr_minmax(0,30rem)] lg:items-center lg:gap-10">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-white/70">Votre accompagnateur</p>
+          <h1 className="mt-2 text-3xl font-extrabold leading-tight sm:text-4xl">Prospection terrain</h1>
         </div>
 
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={data.objectif}
-          aria-valuenow={Math.min(stats.total, data.objectif)}
-          aria-label="Progression de l'objectif"
-          className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/15"
-        >
-          <div className="h-full rounded-full bg-primary-light transition-[width]" style={{ width: `${progress}%` }} />
+        <div className="mt-5 lg:mt-0">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {editingObjectif ? (
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveObjectif();
+                }}
+              >
+                <label htmlFor="objectif" className="text-lg">
+                  Objectif :
+                </label>
+                <input
+                  id="objectif"
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  autoFocus
+                  value={objectifDraft}
+                  onChange={(event) => setObjectifDraft(event.target.value)}
+                  className="w-20 rounded-lg border border-white/30 bg-white/10 px-2 py-1 text-lg text-white outline-none focus:border-white"
+                />
+                <button type="submit" className="rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-black">
+                  OK
+                </button>
+              </form>
+            ) : (
+              <>
+                <p className="text-lg">
+                  Objectif : {stats.total} / {data.objectif} portes
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setObjectifDraft(String(data.objectif));
+                    setEditingObjectif(true);
+                  }}
+                  className="rounded-xl border border-white/40 px-4 py-2 text-base font-semibold transition-colors hover:bg-white/10"
+                >
+                  Modifier
+                </button>
+              </>
+            )}
+          </div>
+
+          <div
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={data.objectif}
+            aria-valuenow={Math.min(stats.total, data.objectif)}
+            aria-label="Progression de l'objectif"
+            className="mt-4 h-2.5 overflow-hidden rounded-full bg-white/15"
+          >
+            <div className="h-full rounded-full bg-primary-light transition-[width]" style={{ width: `${progress}%` }} />
+          </div>
         </div>
       </div>
 
       {/* Compteurs */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-3 md:grid-cols-6 lg:gap-4">
         {tiles.map((tile) => (
-          <div key={tile.label} className="rounded-2xl border border-black/10 bg-white px-2 py-4 text-center">
-            <p className="text-3xl font-bold">{tile.value}</p>
-            <p className="mt-1 text-xs text-black/55 sm:text-sm">{tile.label}</p>
+          <div
+            key={tile.label}
+            className="flex flex-col items-center justify-center rounded-2xl border border-black/10 bg-white px-2 py-4 text-center lg:py-6"
+          >
+            <p className="text-3xl font-bold leading-none lg:text-4xl">{tile.value}</p>
+            <p className="mt-2 text-xs text-black/55 sm:text-sm">{tile.label}</p>
           </div>
         ))}
       </div>
@@ -236,222 +257,269 @@ export default function ProspectionApp() {
         Taux de contact : {stats.tauxContact}% · Taux de RDV / portes : {stats.tauxRdv}%
       </p>
 
-      {/* Formulaire */}
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-        <h2 className="text-2xl font-semibold">Nouvelle porte</h2>
+      {/*
+        Mobile : une colonne, ordre saisie → listes → outils.
+        Desktop : saisie + outils à gauche, listes à droite (le bloc « contents » disparaît du flux sur mobile).
+      */}
+      <div className="grid gap-8 lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[28rem_minmax(0,1fr)]">
+        <div className="contents lg:block lg:space-y-8">
+          {/* Saisie */}
+          <div className="order-1 space-y-4">
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-5 lg:rounded-3xl lg:border lg:border-black/10 lg:bg-white lg:p-6"
+              noValidate
+            >
+              <h2 className="text-2xl font-semibold">Nouvelle porte</h2>
 
-        <div>
-          <label htmlFor="rue" className="text-sm font-bold">
-            Rue / secteur
-          </label>
-          <input
-            id="rue"
-            value={rue}
-            onChange={(event) => setRue(event.target.value)}
-            placeholder="Nom de la rue"
-            autoComplete="off"
-            className={`${inputClass} mt-2`}
-          />
-        </div>
+              <div>
+                <label htmlFor="rue" className="text-sm font-bold">
+                  Rue / secteur
+                </label>
+                <input
+                  id="rue"
+                  value={rue}
+                  onChange={(event) => setRue(event.target.value)}
+                  placeholder="Nom de la rue"
+                  autoComplete="off"
+                  className={`${inputClass} mt-2`}
+                />
+              </div>
 
-        <div>
-          <label htmlFor="numero" className="text-sm font-bold">
-            Numéro de porte
-          </label>
-          <div className="mt-2 flex gap-2">
-            <button type="button" onClick={() => stepNumero(-2)} className={`${secondaryButtonClass} w-16 text-lg`}>
-              −2
-            </button>
-            <input
-              id="numero"
-              value={numero}
-              onChange={(event) => setNumero(event.target.value)}
-              placeholder="Ex. 24"
-              autoComplete="off"
-              className={inputClass}
-            />
-            <button type="button" onClick={() => stepNumero(2)} className={`${secondaryButtonClass} w-16 text-lg`}>
-              +2
-            </button>
-          </div>
-        </div>
-
-        <fieldset>
-          <legend className="text-sm font-bold">Résultat de la visite</legend>
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            {RESULTATS.map((option, index) => {
-              const selected = resultat === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setResultat(option.value)}
-                  className={`rounded-2xl border px-3 py-5 text-lg font-semibold leading-tight transition-colors ${
-                    index === RESULTATS.length - 1 ? "col-span-2" : ""
-                  } ${
-                    selected
-                      ? "border-primary bg-primary/10 ring-2 ring-primary"
-                      : "border-black/15 bg-white hover:bg-black/5"
-                  }`}
-                >
-                  <span aria-hidden="true">{option.emoji}</span> {option.label}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        <div>
-          <label htmlFor="commentaire" className="text-sm font-bold">
-            Commentaire / date du RDV (facultatif)
-          </label>
-          <textarea
-            id="commentaire"
-            rows={2}
-            value={commentaire}
-            onChange={(event) => setCommentaire(event.target.value)}
-            placeholder="À repasser, intéressé PV, PAC, RDV mardi 18h..."
-            className={`${inputClass} mt-2 resize-none`}
-          />
-        </div>
-
-        {formError && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-            {formError}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          className="w-full rounded-2xl bg-primary-dark px-4 py-4 text-lg font-bold text-white transition-colors hover:bg-primary"
-        >
-          ✓ Enregistrer la porte
-        </button>
-      </form>
-
-      <div aria-live="polite">
-        {notice && (
-          <p
-            className={`rounded-xl px-4 py-3 text-sm font-medium ${
-              notice.kind === "ok" ? "bg-primary/10 text-primary-dark" : "bg-red-50 text-red-700"
-            }`}
-          >
-            {notice.text}
-          </p>
-        )}
-        {storageError && (
-          <p role="alert" className="mt-2 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-            Impossible d&apos;enregistrer sur cet appareil (navigation privée ou stockage plein). Exportez vos données
-            maintenant.
-          </p>
-        )}
-      </div>
-
-      {/* Détail par rue */}
-      {statsByRue.length > 0 && (
-        <div>
-          <h2 className="text-2xl font-semibold">Par rue / secteur ({statsByRue.length})</h2>
-          <ul className="mt-3 space-y-2">
-            {statsByRue.map((rueStats) => (
-              <li key={rueStats.rue} className="rounded-2xl border border-black/10 bg-white px-4 py-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="min-w-0 break-words font-semibold">{rueStats.rue}</p>
-                  <p className="shrink-0 text-sm font-semibold text-primary-dark">
-                    {rueStats.total} porte{rueStats.total > 1 ? "s" : ""}
-                  </p>
-                </div>
-                <p className="mt-1 text-sm text-black/60">
-                  Vues {rueStats.vues} · Absents {rueStats.absents} · Discussions {rueStats.discussions} · RDV proposés{" "}
-                  {rueStats.rdvProposes} · RDV obtenus {rueStats.rdvObtenus}
-                </p>
-                <p className="mt-0.5 text-sm text-black/45">
-                  Contact {rueStats.tauxContact}% · RDV / portes {rueStats.tauxRdv}%
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Historique */}
-      <div>
-        <h2 className="text-2xl font-semibold">Historique ({data.portes.length})</h2>
-        {data.portes.length === 0 ? (
-          <p className="mt-2 text-sm text-black/55">Aucune porte enregistrée. À toi de jouer !</p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {data.portes.map((porte) => (
-              <li key={porte.id} className="rounded-2xl border border-black/10 bg-white px-4 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {porte.numero ? `${porte.numero}, ` : ""}
-                      {porte.rue}
-                    </p>
-                    <p className="text-sm text-black/60">
-                      {RESULTATS.find((r) => r.value === porte.resultat)?.emoji} {resultatLabel(porte.resultat)} ·{" "}
-                      {formatDate(porte.createdAt)}
-                    </p>
-                    {porte.commentaire && <p className="mt-1 text-sm break-words">{porte.commentaire}</p>}
-                  </div>
+              <div>
+                <label htmlFor="numero" className="text-sm font-bold">
+                  Numéro de porte
+                </label>
+                <div className="mt-2 flex gap-2">
                   <button
                     type="button"
-                    onClick={() => deletePorte(porte.id)}
-                    aria-label={`Supprimer la porte ${porte.numero} ${porte.rue}`}
-                    className="shrink-0 rounded-lg px-2 py-1 text-sm text-black/45 transition-colors hover:bg-red-50 hover:text-red-700"
+                    onClick={() => stepNumero(-2)}
+                    className={`${secondaryButtonClass} flex w-16 shrink-0 items-center justify-center text-lg`}
                   >
-                    Supprimer
+                    −2
+                  </button>
+                  <input
+                    id="numero"
+                    value={numero}
+                    onChange={(event) => setNumero(event.target.value)}
+                    placeholder="Ex. 24"
+                    autoComplete="off"
+                    className={`${inputClass} min-w-0`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => stepNumero(2)}
+                    className={`${secondaryButtonClass} flex w-16 shrink-0 items-center justify-center text-lg`}
+                  >
+                    +2
                   </button>
                 </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+              </div>
 
-      {/* Sauvegarde / import / reset */}
-      <div className="space-y-3 rounded-2xl border border-black/10 bg-black/[0.02] p-4">
-        <h2 className="text-lg font-semibold">Données</h2>
-        <p className="text-sm text-black/60">
-          Les portes sont stockées <strong>sur cet appareil uniquement</strong>. Exportez régulièrement : le fichier
-          s&apos;ouvre dans Excel et permet de tout restaurer après un changement de téléphone.{" "}
-          {data.lastExport ? `Dernier export : ${formatDate(data.lastExport)}.` : "Aucun export pour l'instant."}
-        </p>
-        <div className="grid grid-cols-2 gap-3">
-          <button type="button" onClick={exportCsv} disabled={data.portes.length === 0} className={`${secondaryButtonClass} disabled:opacity-40`}>
-            Exporter (Excel/CSV)
-          </button>
-          <button type="button" onClick={() => fileInput.current?.click()} className={secondaryButtonClass}>
-            Importer un fichier
-          </button>
+              <fieldset>
+                <legend className="text-sm font-bold">Résultat de la visite</legend>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  {RESULTATS.map((option, index) => {
+                    const selected = resultat === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setResultat(option.value)}
+                        className={`flex min-h-[4.5rem] items-center justify-center gap-2 rounded-2xl border px-2 py-3 text-center text-[15px] font-semibold leading-tight transition-colors sm:gap-2.5 sm:px-3 sm:text-lg lg:text-base ${
+                          index === RESULTATS.length - 1 ? "col-span-2" : ""
+                        } ${
+                          selected
+                            ? "border-primary bg-primary/10 ring-2 ring-primary"
+                            : "border-black/15 bg-white hover:bg-black/5"
+                        }`}
+                      >
+                        <span aria-hidden="true" className="shrink-0 text-xl leading-none sm:text-2xl">
+                          {option.emoji}
+                        </span>
+                        {/* Espaces insécables autour du tiret : « Vu — échange / rapide » sur 2 lignes, pas 3. */}
+                        <span>{option.label.replace(" — ", " — ")}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div>
+                <label htmlFor="commentaire" className="text-sm font-bold">
+                  Commentaire / date du RDV (facultatif)
+                </label>
+                <textarea
+                  id="commentaire"
+                  rows={2}
+                  value={commentaire}
+                  onChange={(event) => setCommentaire(event.target.value)}
+                  placeholder="À repasser, intéressé PV, PAC, RDV mardi 18h..."
+                  className={`${inputClass} mt-2 resize-none`}
+                />
+              </div>
+
+              {formError && (
+                <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                  {formError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="w-full rounded-2xl bg-primary-dark px-4 py-4 text-lg font-bold text-white transition-colors hover:bg-primary"
+              >
+                ✓ Enregistrer la porte
+              </button>
+            </form>
+
+            {notice && (
+              <p
+                role={notice.kind === "ok" ? "status" : "alert"}
+                className={`rounded-xl px-4 py-3 text-sm font-medium ${
+                  notice.kind === "ok" ? "bg-primary/10 text-primary-dark" : "bg-red-50 text-red-700"
+                }`}
+              >
+                {notice.text}
+              </p>
+            )}
+            {storageError && (
+              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                Impossible d&apos;enregistrer sur cet appareil (navigation privée ou stockage plein). Exportez vos
+                données maintenant.
+              </p>
+            )}
+          </div>
+
+          {/* Sauvegarde / import / reset */}
+          <div className="order-3 space-y-4">
+            <div className="space-y-3 rounded-2xl border border-black/10 bg-black/[0.02] p-4">
+              <h2 className="text-lg font-semibold">Données</h2>
+              <p className="text-sm text-black/60">
+                Les portes sont stockées <strong>sur cet appareil uniquement</strong>. Exportez régulièrement : le
+                fichier s&apos;ouvre dans Excel et permet de tout restaurer après un changement de téléphone.{" "}
+                {data.lastExport ? `Dernier export : ${formatDate(data.lastExport)}.` : "Aucun export pour l'instant."}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={exportCsv}
+                  disabled={data.portes.length === 0}
+                  className={`${secondaryButtonClass} disabled:opacity-40`}
+                >
+                  Exporter (Excel/CSV)
+                </button>
+                <button type="button" onClick={() => fileInput.current?.click()} className={secondaryButtonClass}>
+                  Importer un fichier
+                </button>
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void importCsv(file);
+                }}
+              />
+              <button
+                type="button"
+                onClick={resetPortes}
+                disabled={data.portes.length === 0}
+                className="w-full rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-40"
+              >
+                Réinitialiser les données
+              </button>
+            </div>
+
+            <form method="post" action="/api/prospection/logout" className="text-center">
+              <button type="submit" className="text-sm text-black/50 underline-offset-2 hover:underline">
+                Se déconnecter
+              </button>
+            </form>
+          </div>
         </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".csv,text/csv"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void importCsv(file);
-          }}
-        />
-        <button
-          type="button"
-          onClick={resetPortes}
-          disabled={data.portes.length === 0}
-          className="w-full rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-40"
-        >
-          Réinitialiser les données
-        </button>
-      </div>
 
-      <form method="post" action="/api/prospection/logout" className="text-center">
-        <button type="submit" className="text-sm text-black/50 underline-offset-2 hover:underline">
-          Se déconnecter
-        </button>
-      </form>
+        {/* Listes */}
+        <div className="order-2 space-y-8">
+          {statsByRue.length > 0 && (
+            <div>
+              <h2 className="text-2xl font-semibold">Par rue / secteur ({statsByRue.length})</h2>
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {statsByRue.map((rueStats) => (
+                  <li key={rueStats.rue} className="rounded-2xl border border-black/10 bg-white px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="min-w-0 break-words font-semibold">{rueStats.rue}</p>
+                      <p className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary-dark">
+                        {rueStats.total} porte{rueStats.total > 1 ? "s" : ""}
+                      </p>
+                    </div>
+                    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-black/60">
+                      {rueMetrics(rueStats).map(([label, value]) => (
+                        <li key={label} className="whitespace-nowrap">
+                          {label} <strong className="font-semibold text-black/80">{value}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-black/45">
+                      <span className="whitespace-nowrap">Contact {rueStats.tauxContact}%</span>
+                      <span className="whitespace-nowrap">RDV / portes {rueStats.tauxRdv}%</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div>
+            <h2 className="text-2xl font-semibold">Historique ({data.portes.length})</h2>
+            {data.portes.length === 0 ? (
+              <p className="mt-3 rounded-2xl border border-dashed border-black/15 px-4 py-8 text-center text-sm text-black/55">
+                Aucune porte enregistrée. À toi de jouer !
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {data.portes.map((porte) => (
+                  <li
+                    key={porte.id}
+                    className="flex items-start gap-3 rounded-2xl border border-black/10 bg-white px-4 py-3"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl leading-none"
+                    >
+                      {resultatEmoji(porte.resultat)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-semibold">
+                        {porte.numero ? `${porte.numero}, ` : ""}
+                        {porte.rue}
+                      </p>
+                      <p className="text-sm text-black/60">
+                        {resultatLabel(porte.resultat)}{" "}
+                        <span className="whitespace-nowrap">· {formatDate(porte.createdAt)}</span>
+                      </p>
+                      {porte.commentaire && <p className="mt-1 break-words text-sm">{porte.commentaire}</p>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deletePorte(porte.id)}
+                      aria-label={`Supprimer la porte ${porte.numero} ${porte.rue}`}
+                      title="Supprimer"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg leading-none text-black/40 transition-colors hover:bg-red-50 hover:text-red-700"
+                    >
+                      <span aria-hidden="true">✕</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
