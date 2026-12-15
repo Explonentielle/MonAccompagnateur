@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import {
   RESULTATS,
   computeStats,
+  computeStatsByRue,
   csvToPortes,
   emptyData,
   loadData,
@@ -61,6 +62,7 @@ export default function ProspectionApp() {
   }, [data, loaded]);
 
   const stats = computeStats(data.portes);
+  const statsByRue = computeStatsByRue(data.portes);
   const progress = Math.min(100, Math.round((stats.total / data.objectif) * 100));
 
   function stepNumero(delta: number) {
@@ -345,6 +347,32 @@ export default function ProspectionApp() {
           </p>
         )}
       </div>
+
+      {/* Détail par rue */}
+      {statsByRue.length > 0 && (
+        <div>
+          <h2 className="text-2xl font-semibold">Par rue / secteur ({statsByRue.length})</h2>
+          <ul className="mt-3 space-y-2">
+            {statsByRue.map((rueStats) => (
+              <li key={rueStats.rue} className="rounded-2xl border border-black/10 bg-white px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 break-words font-semibold">{rueStats.rue}</p>
+                  <p className="shrink-0 text-sm font-semibold text-primary-dark">
+                    {rueStats.total} porte{rueStats.total > 1 ? "s" : ""}
+                  </p>
+                </div>
+                <p className="mt-1 text-sm text-black/60">
+                  Vues {rueStats.vues} · Absents {rueStats.absents} · Discussions {rueStats.discussions} · RDV proposés{" "}
+                  {rueStats.rdvProposes} · RDV obtenus {rueStats.rdvObtenus}
+                </p>
+                <p className="mt-0.5 text-sm text-black/45">
+                  Contact {rueStats.tauxContact}% · RDV / portes {rueStats.tauxRdv}%
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Historique */}
       <div>
