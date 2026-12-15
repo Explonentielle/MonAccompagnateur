@@ -70,23 +70,29 @@ export function computeStats(portes: Porte[]) {
 export type Stats = ReturnType<typeof computeStats>;
 
 export interface RueStats extends Stats {
+  key: string;
   rue: string;
 }
 
+/** Clé de regroupement d'une rue : insensible à la casse, aux accents et à la ponctuation. */
+export function rueKey(rue: string): string {
+  return normalize(rue) || rue.trim().toLowerCase();
+}
+
 /**
- * Stats regroupées par rue, sans tenir compte de la casse, des accents ni de la
- * ponctuation. Le nom affiché est la graphie la plus récente. Trié par nombre de portes.
+ * Stats regroupées par rue (voir rueKey). Le nom affiché est la graphie la plus
+ * récente. Trié par nombre de portes.
  */
 export function computeStatsByRue(portes: Porte[]): RueStats[] {
   const groups = new Map<string, { rue: string; portes: Porte[] }>();
   for (const porte of portes) {
-    const key = normalize(porte.rue) || porte.rue.trim().toLowerCase();
+    const key = rueKey(porte.rue);
     const group = groups.get(key);
     if (group) group.portes.push(porte);
     else groups.set(key, { rue: porte.rue, portes: [porte] });
   }
-  return [...groups.values()]
-    .map((group) => ({ rue: group.rue, ...computeStats(group.portes) }))
+  return [...groups.entries()]
+    .map(([key, group]) => ({ key, rue: group.rue, ...computeStats(group.portes) }))
     .sort((a, b) => b.total - a.total || a.rue.localeCompare(b.rue, "fr"));
 }
 

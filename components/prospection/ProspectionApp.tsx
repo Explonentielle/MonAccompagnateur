@@ -12,9 +12,10 @@ import {
   newId,
   portesToCsv,
   resultatLabel,
+  rueKey,
   saveData,
 } from "@/lib/prospection";
-import type { ProspectionData, Resultat, RueStats } from "@/lib/prospection";
+import type { Porte, ProspectionData, Resultat, RueStats } from "@/lib/prospection";
 
 type Notice = { kind: "ok" | "error"; text: string };
 
@@ -47,6 +48,139 @@ function formatDate(iso: string): string {
   });
 }
 
+type PorteChanges = Pick<Porte, "rue" | "numero" | "resultat" | "commentaire">;
+
+const fieldLabelClass = "block text-sm font-bold";
+
+/** Formulaire d'édition affiché à la place d'une ligne de l'historique. */
+function PorteEditForm({
+  porte,
+  onSave,
+  onCancel,
+}: {
+  porte: Porte;
+  onSave: (changes: PorteChanges) => void;
+  onCancel: () => void;
+}) {
+  const [rue, setRue] = useState(porte.rue);
+  const [numero, setNumero] = useState(porte.numero);
+  const [resultat, setResultat] = useState<Resultat>(porte.resultat);
+  const [commentaire, setCommentaire] = useState(porte.commentaire);
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!rue.trim()) return setError("Indiquez la rue ou le secteur.");
+    onSave({ rue: rue.trim(), numero: numero.trim(), resultat, commentaire: commentaire.trim() });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="w-full space-y-3">
+      <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
+        <label className={fieldLabelClass}>
+          Rue / secteur
+          <input
+            value={rue}
+            onChange={(event) => setRue(event.target.value)}
+            autoFocus
+            autoComplete="off"
+            className={`${inputClass} mt-1 font-normal`}
+          />
+        </label>
+        <label className={fieldLabelClass}>
+          Numéro
+          <input
+            value={numero}
+            onChange={(event) => setNumero(event.target.value)}
+            autoComplete="off"
+            className={`${inputClass} mt-1 font-normal`}
+          />
+        </label>
+      </div>
+      <label className={fieldLabelClass}>
+        Résultat
+        <select
+          value={resultat}
+          onChange={(event) => {
+            const option = RESULTATS.find((r) => r.value === event.target.value);
+            if (option) setResultat(option.value);
+          }}
+          className={`${inputClass} mt-1 font-normal`}
+        >
+          {RESULTATS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.emoji} {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={fieldLabelClass}>
+        Commentaire
+        <textarea
+          rows={2}
+          value={commentaire}
+          onChange={(event) => setCommentaire(event.target.value)}
+          className={`${inputClass} mt-1 resize-none font-normal`}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          className="flex-1 rounded-xl bg-primary-dark px-4 py-3 text-base font-bold text-white transition-colors hover:bg-primary"
+        >
+          Enregistrer
+        </button>
+        <button type="button" onClick={onCancel} className={secondaryButtonClass}>
+          Annuler
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Renommage d'une rue : s'applique à toutes ses portes (fusionne si le nom existe déjà). */
+function RueRenameForm({
+  initial,
+  onSave,
+  onCancel,
+}: {
+  initial: string;
+  onSave: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(initial);
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim()) onSave(name.trim());
+      }}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <input
+        aria-label="Nouveau nom de la rue"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        autoFocus
+        autoComplete="off"
+        className={`${inputClass} min-w-[11rem] flex-1 py-2`}
+      />
+      <button type="submit" className="rounded-xl bg-primary-dark px-4 py-2 text-sm font-bold text-white">
+        OK
+      </button>
+      <button type="button" onClick={onCancel} className="rounded-xl border border-black/15 px-3 py-2 text-sm font-semibold">
+        Annuler
+      </button>
+    </form>
+  );
+}
+
 export default function ProspectionApp() {
   const [data, setData] = useState<ProspectionData>(emptyData);
   const [loaded, setLoaded] = useState(false);
@@ -61,6 +195,11 @@ export default function ProspectionApp() {
   const [editingObjectif, setEditingObjectif] = useState(false);
   const [objectifDraft, setObjectifDraft] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  const [filterRue, setFilterRue] = useState<string | null>(null);
+  const [filterResultat, setFilterResultat] = useState<Resultat | "all">("all");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Chargement après l'hydratation (localStorage n'existe pas côté serveur).
@@ -78,6 +217,15 @@ export default function ProspectionApp() {
   const stats = computeStats(data.portes);
   const statsByRue = computeStatsByRue(data.portes);
   const progress = Math.min(100, Math.round((stats.total / data.objectif) * 100));
+
+  // Un filtre sur une rue qui n'existe plus (renommée, supprimée) est ignoré.
+  const activeRueKey = statsByRue.some((s) => s.key === filterRue) ? filterRue : null;
+  const filtersActive = activeRueKey !== null || filterResultat !== "all";
+  const filteredPortes = data.portes.filter(
+    (p) =>
+      (activeRueKey === null || rueKey(p.rue) === activeRueKey) &&
+      (filterResultat === "all" || p.resultat === filterResultat),
+  );
 
   function stepNumero(delta: number) {
     const current = Number.parseInt(numero, 10);
@@ -108,6 +256,40 @@ export default function ProspectionApp() {
   function deletePorte(id: string) {
     if (!window.confirm("Supprimer cette porte ?")) return;
     setData((current) => ({ ...current, portes: current.portes.filter((p) => p.id !== id) }));
+  }
+
+  function updatePorte(id: string, changes: PorteChanges) {
+    setData((current) => ({
+      ...current,
+      portes: current.portes.map((p) => (p.id === id ? { ...p, ...changes } : p)),
+    }));
+    setEditingId(null);
+    // Une porte qui sort du filtre actif disparaîtrait de la liste : on lève le filtre pour la garder visible.
+    const stillMatches =
+      (activeRueKey === null || rueKey(changes.rue) === activeRueKey) &&
+      (filterResultat === "all" || changes.resultat === filterResultat);
+    if (!stillMatches) resetFilters();
+  }
+
+  function renameRue(key: string, name: string) {
+    setData((current) => ({
+      ...current,
+      portes: current.portes.map((p) => (rueKey(p.rue) === key ? { ...p, rue: name } : p)),
+    }));
+    if (activeRueKey === key) setFilterRue(rueKey(name));
+    setRenamingKey(null);
+  }
+
+  function toggleRueFilter(key: string) {
+    const alreadyActive = activeRueKey === key;
+    setFilterRue(alreadyActive ? null : key);
+    setFilterResultat("all");
+    if (!alreadyActive) document.getElementById("historique")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function resetFilters() {
+    setFilterRue(null);
+    setFilterResultat("all");
   }
 
   function saveObjectif() {
@@ -449,72 +631,180 @@ export default function ProspectionApp() {
             <div>
               <h2 className="text-2xl font-semibold">Par rue / secteur ({statsByRue.length})</h2>
               <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                {statsByRue.map((rueStats) => (
-                  <li key={rueStats.rue} className="rounded-2xl border border-black/10 bg-white px-4 py-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="min-w-0 break-words font-semibold">{rueStats.rue}</p>
-                      <p className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary-dark">
-                        {rueStats.total} porte{rueStats.total > 1 ? "s" : ""}
+                {statsByRue.map((rueStats) => {
+                  const isActive = activeRueKey === rueStats.key;
+                  return (
+                    <li
+                      key={rueStats.key}
+                      className={`rounded-2xl border bg-white px-4 py-3 ${
+                        isActive ? "border-primary ring-2 ring-primary/40" : "border-black/10"
+                      }`}
+                    >
+                      {renamingKey === rueStats.key ? (
+                        <RueRenameForm
+                          initial={rueStats.rue}
+                          onSave={(name) => renameRue(rueStats.key, name)}
+                          onCancel={() => setRenamingKey(null)}
+                        />
+                      ) : (
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="min-w-0 break-words font-semibold">{rueStats.rue}</p>
+                          <p className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary-dark">
+                            {rueStats.total} porte{rueStats.total > 1 ? "s" : ""}
+                          </p>
+                        </div>
+                      )}
+                      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-black/60">
+                        {rueMetrics(rueStats).map(([label, value]) => (
+                          <li key={label} className="whitespace-nowrap">
+                            {label} <strong className="font-semibold text-black/80">{value}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-black/45">
+                        <span className="whitespace-nowrap">Contact {rueStats.tauxContact}%</span>
+                        <span className="whitespace-nowrap">RDV / portes {rueStats.tauxRdv}%</span>
                       </p>
-                    </div>
-                    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-black/60">
-                      {rueMetrics(rueStats).map(([label, value]) => (
-                        <li key={label} className="whitespace-nowrap">
-                          {label} <strong className="font-semibold text-black/80">{value}</strong>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-black/45">
-                      <span className="whitespace-nowrap">Contact {rueStats.tauxContact}%</span>
-                      <span className="whitespace-nowrap">RDV / portes {rueStats.tauxRdv}%</span>
-                    </p>
-                  </li>
-                ))}
+                      <div className="mt-3 flex gap-5 border-t border-black/5 pt-2 text-sm font-semibold text-primary-dark">
+                        <button type="button" onClick={() => toggleRueFilter(rueStats.key)} className="py-1 hover:underline">
+                          {isActive ? "Afficher tout" : "Voir les portes"}
+                        </button>
+                        <button type="button" onClick={() => setRenamingKey(rueStats.key)} className="py-1 hover:underline">
+                          Renommer
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
 
           <div>
-            <h2 className="text-2xl font-semibold">Historique ({data.portes.length})</h2>
+            <h2 id="historique" className="scroll-mt-24 text-2xl font-semibold">
+              Historique ({filtersActive ? `${filteredPortes.length} / ${data.portes.length}` : data.portes.length})
+            </h2>
+
+            {data.portes.length > 0 && (
+              <div className="mt-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <label className={`${fieldLabelClass} min-w-0`}>
+                    Rue
+                    <select
+                      value={activeRueKey ?? ""}
+                      onChange={(event) => setFilterRue(event.target.value || null)}
+                      className={`${inputClass} mt-1 truncate py-2.5 font-normal`}
+                    >
+                      <option value="">Toutes</option>
+                      {statsByRue.map((rueStats) => (
+                        <option key={rueStats.key} value={rueStats.key}>
+                          {rueStats.rue} ({rueStats.total})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={`${fieldLabelClass} min-w-0`}>
+                    Résultat
+                    <select
+                      value={filterResultat}
+                      onChange={(event) =>
+                        setFilterResultat(RESULTATS.find((r) => r.value === event.target.value)?.value ?? "all")
+                      }
+                      className={`${inputClass} mt-1 truncate py-2.5 font-normal`}
+                    >
+                      <option value="all">Tous</option>
+                      {RESULTATS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.emoji} {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {filtersActive && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="mt-2 py-1 text-sm font-semibold text-primary-dark hover:underline"
+                  >
+                    Effacer les filtres
+                  </button>
+                )}
+              </div>
+            )}
+
             {data.portes.length === 0 ? (
               <p className="mt-3 rounded-2xl border border-dashed border-black/15 px-4 py-8 text-center text-sm text-black/55">
                 Aucune porte enregistrée. À toi de jouer !
               </p>
+            ) : filteredPortes.length === 0 ? (
+              <p className="mt-3 rounded-2xl border border-dashed border-black/15 px-4 py-8 text-center text-sm text-black/55">
+                Aucune porte ne correspond aux filtres.
+              </p>
             ) : (
               <ul className="mt-3 space-y-2">
-                {data.portes.map((porte) => (
-                  <li
-                    key={porte.id}
-                    className="flex items-start gap-3 rounded-2xl border border-black/10 bg-white px-4 py-3"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl leading-none"
+                {filteredPortes.map((porte) =>
+                  editingId === porte.id ? (
+                    <li key={porte.id} className="rounded-2xl border-2 border-primary/50 bg-white px-4 py-4">
+                      <PorteEditForm
+                        porte={porte}
+                        onSave={(changes) => updatePorte(porte.id, changes)}
+                        onCancel={() => setEditingId(null)}
+                      />
+                    </li>
+                  ) : (
+                    <li
+                      key={porte.id}
+                      className="flex items-start gap-3 rounded-2xl border border-black/10 bg-white px-4 py-3"
                     >
-                      {resultatEmoji(porte.resultat)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words font-semibold">
-                        {porte.numero ? `${porte.numero}, ` : ""}
-                        {porte.rue}
-                      </p>
-                      <p className="text-sm text-black/60">
-                        {resultatLabel(porte.resultat)}{" "}
-                        <span className="whitespace-nowrap">· {formatDate(porte.createdAt)}</span>
-                      </p>
-                      {porte.commentaire && <p className="mt-1 break-words text-sm">{porte.commentaire}</p>}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => deletePorte(porte.id)}
-                      aria-label={`Supprimer la porte ${porte.numero} ${porte.rue}`}
-                      title="Supprimer"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg leading-none text-black/40 transition-colors hover:bg-red-50 hover:text-red-700"
-                    >
-                      <span aria-hidden="true">✕</span>
-                    </button>
-                  </li>
-                ))}
+                      <span
+                        aria-hidden="true"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xl leading-none"
+                      >
+                        {resultatEmoji(porte.resultat)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-semibold">
+                          {porte.numero ? `${porte.numero}, ` : ""}
+                          {porte.rue}
+                        </p>
+                        <p className="text-sm text-black/60">
+                          {resultatLabel(porte.resultat)}{" "}
+                          <span className="whitespace-nowrap">· {formatDate(porte.createdAt)}</span>
+                        </p>
+                        {porte.commentaire && <p className="mt-1 break-words text-sm">{porte.commentaire}</p>}
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(porte.id)}
+                          aria-label={`Modifier la porte ${porte.numero} ${porte.rue}`}
+                          title="Modifier"
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-black/40 transition-colors hover:bg-primary/10 hover:text-primary-dark"
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" className="h-[18px] w-[18px]" aria-hidden="true">
+                            <path
+                              d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deletePorte(porte.id)}
+                          aria-label={`Supprimer la porte ${porte.numero} ${porte.rue}`}
+                          title="Supprimer"
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-lg leading-none text-black/40 transition-colors hover:bg-red-50 hover:text-red-700"
+                        >
+                          <span aria-hidden="true">✕</span>
+                        </button>
+                      </div>
+                    </li>
+                  ),
+                )}
               </ul>
             )}
           </div>
