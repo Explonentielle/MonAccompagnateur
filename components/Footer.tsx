@@ -97,6 +97,9 @@ export default function Footer({ config }: { config: SiteConfig }) {
             <Link href="/smart-sales" className="transition-colors hover:text-white/70">
               Smart Sales
             </Link>
+            <Link href="/prospection" className="transition-colors hover:text-white/70">
+              Espace prospection
+            </Link>
           </div>
         </div>
       </div>

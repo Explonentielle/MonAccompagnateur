@@ -1,0 +1,268 @@
+/** Données, stockage local (localStorage) et import/export CSV de l'espace prospection. */
+
+export type Resultat = "absent" | "vu_rapide" | "discussion" | "rdv_propose" | "rdv_obtenu";
+
+export const RESULTATS: { value: Resultat; label: string; emoji: string }[] = [
+  { value: "absent", label: "Absent", emoji: "🚪" },
+  { value: "vu_rapide", label: "Vu — échange rapide", emoji: "👋" },
+  { value: "discussion", label: "Vraie discussion", emoji: "💬" },
+  { value: "rdv_propose", label: "RDV proposé", emoji: "📋" },
+  { value: "rdv_obtenu", label: "RDV obtenu", emoji: "📅" },
+];
+
+export interface Porte {
+  id: string;
+  createdAt: string; // ISO 8601
+  rue: string;
+  numero: string;
+  resultat: Resultat;
+  commentaire: string;
+}
+
+export interface ProspectionData {
+  objectif: number;
+  portes: Porte[];
+  lastExport: string | null; // ISO 8601
+}
+
+export const DEFAULT_OBJECTIF = 60;
+
+export function emptyData(): ProspectionData {
+  return { objectif: DEFAULT_OBJECTIF, portes: [], lastExport: null };
+}
+
+export function newId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function resultatLabel(value: Resultat): string {
+  return RESULTATS.find((r) => r.value === value)?.label ?? value;
+}
+
+/* ------------------------------ Statistiques ------------------------------ */
+
+/**
+ * Un résultat est une étape de l'entonnoir : un RDV obtenu compte aussi comme
+ * RDV proposé, discussion et personne vue. Seul « Absent » n'est pas une personne vue.
+ */
+export function computeStats(portes: Porte[]) {
+  const count = (...results: Resultat[]) => portes.filter((p) => results.includes(p.resultat)).length;
+  const total = portes.length;
+  const absents = count("absent");
+  const vues = total - absents;
+  const rdvObtenus = count("rdv_obtenu");
+  const percent = (value: number) => (total === 0 ? 0 : Math.round((value / total) * 100));
+
+  return {
+    total,
+    vues,
+    absents,
+    discussions: count("discussion", "rdv_propose", "rdv_obtenu"),
+    rdvProposes: count("rdv_propose", "rdv_obtenu"),
+    rdvObtenus,
+    tauxContact: percent(vues),
+    tauxRdv: percent(rdvObtenus),
+  };
+}
+
+/* ------------------------------- Stockage -------------------------------- */
+
+const STORAGE_KEY = "prospection:v1";
+
+function isResultat(value: unknown): value is Resultat {
+  return RESULTATS.some((r) => r.value === value);
+}
+
+function isPorte(value: unknown): value is Porte {
+  if (typeof value !== "object" || value === null) return false;
+  const p = value as Record<string, unknown>;
+  return (
+    typeof p.id === "string" &&
+    typeof p.createdAt === "string" &&
+    typeof p.rue === "string" &&
+    typeof p.numero === "string" &&
+    typeof p.commentaire === "string" &&
+    isResultat(p.resultat)
+  );
+}
+
+export function loadData(): ProspectionData {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return emptyData();
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return emptyData();
+    const data = parsed as Record<string, unknown>;
+    return {
+      objectif:
+        typeof data.objectif === "number" && Number.isInteger(data.objectif) && data.objectif > 0
+          ? data.objectif
+          : DEFAULT_OBJECTIF,
+      portes: Array.isArray(data.portes) ? data.portes.filter(isPorte) : [],
+      lastExport: typeof data.lastExport === "string" ? data.lastExport : null,
+    };
+  } catch {
+    return emptyData();
+  }
+}
+
+/** Retourne false si l'écriture échoue (navigation privée, quota plein…). */
+export function saveData(data: ProspectionData): boolean {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* -------------------------------- CSV ----------------------------------- */
+
+const DELIMITER = ";"; // séparateur attendu par Excel en configuration française
+const CSV_HEADERS = ["ID", "Date", "Rue / secteur", "Numéro", "Résultat", "Commentaire"];
+
+/** Neutralise l'injection de formule Excel (=, +, -, @ en début de cellule). */
+function protectCell(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+function unprotectCell(value: string): string {
+  return /^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value;
+}
+
+function escapeCell(value: string): string {
+  return /[";\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** CSV UTF-8 avec BOM (accents corrects à l'ouverture dans Excel). */
+export function portesToCsv(portes: Porte[]): string {
+  const rows = portes.map((p) =>
+    [
+      p.id,
+      p.createdAt,
+      protectCell(p.rue),
+      protectCell(p.numero),
+      resultatLabel(p.resultat),
+      protectCell(p.commentaire),
+    ]
+      .map(escapeCell)
+      .join(DELIMITER),
+  );
+  return `﻿${[CSV_HEADERS.map(escapeCell).join(DELIMITER), ...rows].join("\r\n")}\r\n`;
+}
+
+function parseCsv(text: string): string[][] {
+  const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
+  const delimiter = [";", ",", "\t"].reduce((best, d) =>
+    firstLine.split(d).length > firstLine.split(best).length ? d : best,
+  );
+
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inQuotes) {
+      if (char === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (char === '"') {
+        inQuotes = false;
+      } else {
+        cell += char;
+      }
+    } else if (char === '"') {
+      inQuotes = true;
+    } else if (char === delimiter) {
+      row.push(cell);
+      cell = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell);
+      cell = "";
+      rows.push(row);
+      row = [];
+    } else {
+      cell += char;
+    }
+  }
+  if (cell !== "" || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim() !== ""));
+}
+
+function normalize(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/** Accepte l'ISO (notre export) et le format français d'Excel (jj/mm/aaaa [hh:mm[:ss]]). */
+function parseDate(value: string): string {
+  const raw = value.trim();
+  const french = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (french) {
+    const [, day, month, year, hour = "0", minute = "0", second = "0"] = french;
+    const date = new Date(+year, +month - 1, +day, +hour, +minute, +second);
+    if (!Number.isNaN(date.getTime())) return date.toISOString();
+  }
+  const iso = new Date(raw);
+  return Number.isNaN(iso.getTime()) ? new Date().toISOString() : iso.toISOString();
+}
+
+export interface CsvImportResult {
+  portes: Porte[];
+  skipped: number;
+}
+
+/** Lève une Error (message lisible) si le fichier n'a pas les colonnes attendues. */
+export function csvToPortes(text: string): CsvImportResult {
+  const rows = parseCsv(text.replace(/^﻿/, ""));
+  if (rows.length === 0) throw new Error("Le fichier est vide.");
+
+  const headers = rows[0].map(normalize);
+  const column = (...names: string[]) => headers.findIndex((h) => names.some((n) => h.startsWith(n)));
+  const idCol = column("id");
+  const dateCol = column("date");
+  const rueCol = column("rue");
+  const numeroCol = column("numero");
+  const resultCol = column("resultat");
+  const commentCol = column("commentaire");
+  if (rueCol < 0 || resultCol < 0) {
+    throw new Error("Colonnes « Rue / secteur » et « Résultat » introuvables : fichier non reconnu.");
+  }
+
+  const cell = (row: string[], index: number) => (index >= 0 ? (row[index] ?? "").trim() : "");
+  const portes: Porte[] = [];
+  let skipped = 0;
+
+  for (const row of rows.slice(1)) {
+    const resultRaw = normalize(cell(row, resultCol));
+    const resultat = RESULTATS.find((r) => normalize(r.label) === resultRaw || normalize(r.value) === resultRaw)?.value;
+    const rue = unprotectCell(cell(row, rueCol));
+    if (!resultat || !rue) {
+      skipped++;
+      continue;
+    }
+    const createdAt = parseDate(cell(row, dateCol));
+    const numero = unprotectCell(cell(row, numeroCol));
+    portes.push({
+      // Sans ID dans le fichier, un ID déterministe évite les doublons à chaque ré-import.
+      id: cell(row, idCol) || `import|${createdAt}|${rue}|${numero}|${resultat}`,
+      createdAt,
+      rue,
+      numero,
+      resultat,
+      commentaire: unprotectCell(cell(row, commentCol)),
+    });
+  }
+  return { portes, skipped };
+}
