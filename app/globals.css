@@ -116,6 +116,23 @@ body {
   }
 }
 
+/* Impression (PDF de l'étude) : seul le contenu de la page, couleurs conservées. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body > :not(main) {
+    display: none !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  SESSION_COOKIE,
-  SESSION_MAX_AGE_SECONDS,
-  checkCredentials,
-  createSessionToken,
-} from "@/lib/prospection-auth";
+import { createClient } from "@/lib/supabase/server";
 
 function redirectTo(request: Request, path: string) {
   return NextResponse.redirect(new URL(path, request.url), 303);
@@ -12,23 +7,16 @@ function redirectTo(request: Request, path: string) {
 
 export async function POST(request: Request) {
   const form = await request.formData();
-  const email = String(form.get("email") ?? "");
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
+  if (!email || !password) return redirectTo(request, "/prospection/login?erreur=1");
 
-  const token = (await checkCredentials(email, password)) ? await createSessionToken() : null;
-  if (!token) {
-    // Petit délai pour freiner le brute force.
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    // Petit délai pour freiner les essais en série (Supabase limite aussi le débit).
     await new Promise((resolve) => setTimeout(resolve, 600));
     return redirectTo(request, "/prospection/login?erreur=1");
   }
-
-  const response = redirectTo(request, "/prospection");
-  response.cookies.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/prospection",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
-  return response;
+  return redirectTo(request, "/prospection");
 }

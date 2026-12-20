@@ -44,6 +44,18 @@ export default function MentionsLegalesPage() {
             </a>
             .
           </p>
+          <p className="mt-4 leading-relaxed">
+            Les données de l&apos;espace pro (comptes, prospection, études) sont hébergées par Supabase Inc.,{" "}
+            <a href="https://supabase.com" className="underline">
+              supabase.com
+            </a>
+            , sur des serveurs situés en France (région de Paris). Le traitement des données personnelles est décrit
+            dans la{" "}
+            <a href="/confidentialite" className="underline">
+              politique de confidentialité
+            </a>
+            .
+          </p>
         </div>
 
         <div>
@@ -68,6 +80,9 @@ export default function MentionsLegalesPage() {
               Les estimations de consommation, de production et d&apos;économies
               reposent sur les hypothèses précisées dans chaque étude. Elles
               sont indicatives et ne constituent pas une garantie de résultat.
+              Il en va de même pour le simulateur de dépenses d&apos;énergie
+              proposé sur ce site, qui repose sur une consommation constante et
+              une hypothèse d&apos;évolution des prix choisie par l&apos;utilisateur.
             </p>
             <p>
               Si le propriétaire souhaite poursuivre son projet,{" "}

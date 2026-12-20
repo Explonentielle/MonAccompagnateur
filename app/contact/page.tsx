@@ -3,6 +3,7 @@ import PageHeader from "@/components/PageHeader";
 import ContactForm from "@/components/ContactForm";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { defaultConfig } from "@/lib/site-config";
+import { calculerEtude, formatEuros, isTaux, parseMontant } from "@/lib/etude";
 
 export const metadata: Metadata = {
   title: "Demander une étude gratuite",
@@ -17,7 +18,26 @@ const reassurances = [
   "Un interlocuteur unique",
 ];
 
-export default function ContactPage() {
+/** Message pré-rempli quand on arrive du simulateur (/etude-consommation). */
+function simulationMessage(params: Record<string, string | string[] | undefined>): string | undefined {
+  const value = (key: string) => (typeof params[key] === "string" ? params[key] : "");
+  const elec = parseMontant(value("elec"));
+  const gaz = parseMontant(value("gaz"));
+  const taux = Number(value("taux"));
+  if (elec + gaz <= 0 || !isTaux(taux)) return undefined;
+
+  const etude = calculerEtude(elec, gaz, taux);
+  return [
+    "Résultat de ma simulation en ligne :",
+    `- électricité : ${formatEuros(elec)} par mois, gaz : ${formatEuros(gaz)} par mois ;`,
+    `- hypothèse de hausse : ${taux} % par an ;`,
+    `- dépenses cumulées estimées : ${formatEuros(etude.cumul5)} sur 5 ans, ${formatEuros(etude.cumul10)} sur 10 ans.`,
+  ].join("\n");
+}
+
+export default async function ContactPage({ searchParams }: PageProps<"/contact">) {
+  const defaultMessage = simulationMessage(await searchParams);
+
   return (
     <>
       <PageHeader
@@ -70,7 +90,7 @@ export default function ContactPage() {
           </aside>
 
           <div className="rounded-[2rem] border border-black/[0.06] bg-white p-8 shadow-2xl shadow-black/10 sm:p-10">
-            <ContactForm />
+            <ContactForm defaultMessage={defaultMessage} />
           </div>
         </div>
       </section>

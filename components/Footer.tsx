@@ -7,6 +7,7 @@ const links = [
   { href: "/#pourquoi-nous", label: "Pourquoi nous" },
   { href: "/#methode", label: "Notre méthode" },
   { href: "/#solutions", label: "Nos solutions" },
+  { href: "/etude-consommation", label: "Simulateur de dépenses" },
   { href: "/partenaires", label: "Nos partenaires" },
   { href: "/#qui-sommes-nous", label: "Qui sommes-nous" },
   { href: "/devenir-accompagnateur", label: "Devenir accompagnateur" },

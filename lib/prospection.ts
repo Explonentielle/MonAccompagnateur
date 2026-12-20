@@ -1,4 +1,8 @@
-/** Données, stockage local (localStorage) et import/export CSV de l'espace prospection. */
+/**
+ * Données, statistiques et import/export CSV de l'espace prospection.
+ * Les portes sont enregistrées dans Supabase (voir prospection-db.ts) ; le stockage local
+ * ne sert plus qu'à récupérer les portes saisies avant la mise en ligne.
+ */
 
 export type Resultat = "absent" | "vu_rapide" | "discussion" | "rdv_propose" | "rdv_obtenu";
 
@@ -39,6 +43,15 @@ export function newId(): string {
 
 export function resultatLabel(value: Resultat): string {
   return RESULTATS.find((r) => r.value === value)?.label ?? value;
+}
+
+export function isResultat(value: unknown): value is Resultat {
+  return RESULTATS.some((r) => r.value === value);
+}
+
+/** Empreinte d'une porte, pour repérer les doublons lors d'un import (les identifiants changent). */
+export function porteSignature(porte: Pick<Porte, "createdAt" | "rue" | "numero" | "resultat">): string {
+  return `${new Date(porte.createdAt).toISOString()}|${rueKey(porte.rue)}|${porte.numero.trim()}|${porte.resultat}`;
 }
 
 /* ------------------------------ Statistiques ------------------------------ */
@@ -96,13 +109,9 @@ export function computeStatsByRue(portes: Porte[]): RueStats[] {
     .sort((a, b) => b.total - a.total || a.rue.localeCompare(b.rue, "fr"));
 }
 
-/* ------------------------------- Stockage -------------------------------- */
+/* --------------------- Ancien stockage sur l'appareil --------------------- */
 
 const STORAGE_KEY = "prospection:v1";
-
-function isResultat(value: unknown): value is Resultat {
-  return RESULTATS.some((r) => r.value === value);
-}
 
 function isPorte(value: unknown): value is Porte {
   if (typeof value !== "object" || value === null) return false;
@@ -117,7 +126,8 @@ function isPorte(value: unknown): value is Porte {
   );
 }
 
-export function loadData(): ProspectionData {
+/** Portes saisies sur cet appareil avant la mise en ligne (vide s'il n'y en a pas). */
+export function loadLocalData(): ProspectionData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyData();
@@ -137,13 +147,12 @@ export function loadData(): ProspectionData {
   }
 }
 
-/** Retourne false si l'écriture échoue (navigation privée, quota plein…). */
-export function saveData(data: ProspectionData): boolean {
+/** Efface les portes de l'appareil, une fois importées dans le compte. */
+export function clearLocalData(): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
+    window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    return false;
+    // Stockage inaccessible : rien à effacer.
   }
 }
 

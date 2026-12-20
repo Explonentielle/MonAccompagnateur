@@ -16,7 +16,7 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-export default function ContactForm() {
+export default function ContactForm({ defaultMessage }: { defaultMessage?: string }) {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -190,6 +190,7 @@ export default function ContactForm() {
           id="message"
           name="message"
           rows={4}
+          defaultValue={defaultMessage}
           className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
         />
       </div>

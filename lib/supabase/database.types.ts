@@ -1,0 +1,169 @@
+// Généré depuis le projet Supabase « votre-accompagnateur » (schéma public).
+// À régénérer après chaque migration.
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  __InternalSupabase: {
+    PostgrestVersion: "17.2";
+  };
+  public: {
+    Tables: {
+      etudes: {
+        Row: {
+          client_commune: string | null;
+          client_email: string | null;
+          client_nom: string;
+          client_telephone: string | null;
+          created_at: string;
+          elec_mensuel: number;
+          envoyee_le: string | null;
+          gaz_mensuel: number;
+          id: string;
+          taux: number;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          client_commune?: string | null;
+          client_email?: string | null;
+          client_nom?: string;
+          client_telephone?: string | null;
+          created_at?: string;
+          elec_mensuel?: number;
+          envoyee_le?: string | null;
+          gaz_mensuel?: number;
+          id?: string;
+          taux?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          client_commune?: string | null;
+          client_email?: string | null;
+          client_nom?: string;
+          client_telephone?: string | null;
+          created_at?: string;
+          elec_mensuel?: number;
+          envoyee_le?: string | null;
+          gaz_mensuel?: number;
+          id?: string;
+          taux?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "etudes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      portes: {
+        Row: {
+          commentaire: string;
+          created_at: string;
+          id: string;
+          numero: string;
+          resultat: string;
+          rue: string;
+          user_id: string;
+        };
+        Insert: {
+          commentaire?: string;
+          created_at?: string;
+          id?: string;
+          numero?: string;
+          resultat: string;
+          rue: string;
+          user_id?: string;
+        };
+        Update: {
+          commentaire?: string;
+          created_at?: string;
+          id?: string;
+          numero?: string;
+          resultat?: string;
+          rue?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "portes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          created_at: string;
+          email: string;
+          id: string;
+          nom: string | null;
+          role: string;
+        };
+        Insert: {
+          created_at?: string;
+          email: string;
+          id: string;
+          nom?: string | null;
+          role?: string;
+        };
+        Update: {
+          created_at?: string;
+          email?: string;
+          id?: string;
+          nom?: string | null;
+          role?: string;
+        };
+        Relationships: [];
+      };
+      prospection_settings: {
+        Row: {
+          last_export: string | null;
+          objectif: number;
+          user_id: string;
+        };
+        Insert: {
+          last_export?: string | null;
+          objectif?: number;
+          user_id?: string;
+        };
+        Update: {
+          last_export?: string | null;
+          objectif?: number;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "prospection_settings_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+export type Tables<T extends keyof Database["public"]["Tables"]> = Database["public"]["Tables"][T]["Row"];

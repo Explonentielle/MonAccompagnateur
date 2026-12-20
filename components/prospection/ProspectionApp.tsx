@@ -1,21 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   RESULTATS,
+  clearLocalData,
   computeStats,
   computeStatsByRue,
   csvToPortes,
   emptyData,
-  loadData,
+  loadLocalData,
   newId,
+  porteSignature,
   portesToCsv,
   resultatLabel,
   rueKey,
-  saveData,
 } from "@/lib/prospection";
 import type { Porte, ProspectionData, Resultat, RueStats } from "@/lib/prospection";
+import {
+  deleteAllPortes,
+  deletePorte as deletePorteDb,
+  fetchProspection,
+  insertPortes,
+  saveSettings,
+  updatePortes,
+} from "@/lib/prospection-db";
+import type { PorteDraft } from "@/lib/prospection-db";
+import { createClient } from "@/lib/supabase/client";
 
 type Notice = { kind: "ok" | "error"; text: string };
 
@@ -49,6 +60,31 @@ function formatDate(iso: string): string {
 }
 
 type PorteChanges = Pick<Porte, "rue" | "numero" | "resultat" | "commentaire">;
+
+/** Une porte en cours d'enregistrement porte un identifiant provisoire. */
+const TEMP_PREFIX = "tmp-";
+const isPending = (porte: Porte) => porte.id.startsWith(TEMP_PREFIX);
+
+/** Portes de `candidates` absentes de `existing` (comparaison par empreinte). */
+function newDrafts(existing: Porte[], candidates: Porte[]): PorteDraft[] {
+  const known = new Set(existing.map(porteSignature));
+  const drafts: PorteDraft[] = [];
+  for (const porte of candidates) {
+    const signature = porteSignature(porte);
+    if (known.has(signature)) continue;
+    known.add(signature);
+    drafts.push({
+      createdAt: porte.createdAt,
+      rue: porte.rue,
+      numero: porte.numero,
+      resultat: porte.resultat,
+      commentaire: porte.commentaire,
+    });
+  }
+  return drafts;
+}
+
+const byDateDesc = (a: Porte, b: Porte) => b.createdAt.localeCompare(a.createdAt);
 
 const fieldLabelClass = "block text-sm font-bold";
 
@@ -181,10 +217,13 @@ function RueRenameForm({
   );
 }
 
-export default function ProspectionApp() {
+export default function ProspectionApp({ userId }: { userId: string }) {
+  const [supabase] = useState(createClient);
   const [data, setData] = useState<ProspectionData>(emptyData);
   const [loaded, setLoaded] = useState(false);
-  const [storageError, setStorageError] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [localData, setLocalData] = useState<ProspectionData | null>(null);
+  const [importingLocal, setImportingLocal] = useState(false);
 
   const [rue, setRue] = useState("");
   const [numero, setNumero] = useState("");
@@ -202,17 +241,30 @@ export default function ProspectionApp() {
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  // Chargement après l'hydratation (localStorage n'existe pas côté serveur).
-  useEffect(() => {
-    setData(loadData());
-    setLoaded(true);
-    // Demande au navigateur de ne pas purger ces données en cas de manque de place.
-    navigator.storage?.persist?.().catch(() => undefined);
-  }, []);
+  const reload = useCallback(async () => {
+    try {
+      setData(await fetchProspection(supabase, userId));
+      setLoaded(true);
+      setLoadError(false);
+    } catch (error) {
+      console.error(error);
+      setLoadError(true);
+    }
+  }, [supabase, userId]);
 
   useEffect(() => {
-    if (loaded) setStorageError(!saveData(data));
-  }, [data, loaded]);
+    void reload();
+    // Portes saisies sur cet appareil avant la mise en ligne : proposées à l'import.
+    const local = loadLocalData();
+    if (local.portes.length > 0) setLocalData(local);
+  }, [reload]);
+
+  /** Échec d'écriture : on prévient et on recharge l'état réel depuis la base. */
+  function syncFailed(text: string, error: unknown) {
+    console.error(error);
+    setNotice({ kind: "error", text: `${text} Vérifiez votre connexion.` });
+    void reload();
+  }
 
   const stats = computeStats(data.portes);
   const statsByRue = computeStatsByRue(data.portes);
@@ -238,15 +290,21 @@ export default function ProspectionApp() {
     if (!resultat) return setFormError("Choisissez le résultat de la visite.");
 
     setFormError(null);
-    const porte = {
-      id: newId(),
+    const draft: PorteDraft = {
       createdAt: new Date().toISOString(),
       rue: rue.trim(),
       numero: numero.trim(),
       resultat,
       commentaire: commentaire.trim(),
     };
-    setData((current) => ({ ...current, portes: [porte, ...current.portes] }));
+    // Affichage immédiat, puis remplacement par la version enregistrée.
+    const tempId = `${TEMP_PREFIX}${newId()}`;
+    setData((current) => ({ ...current, portes: [{ id: tempId, ...draft }, ...current.portes] }));
+    insertPortes(supabase, [draft])
+      .then(([saved]) =>
+        setData((current) => ({ ...current, portes: current.portes.map((p) => (p.id === tempId ? saved : p)) })),
+      )
+      .catch((error: unknown) => syncFailed("La porte n'a pas été enregistrée.", error));
     // On garde la rue et le numéro (porte suivante = +2), on repart de zéro pour le reste.
     setResultat(null);
     setCommentaire("");
@@ -256,6 +314,7 @@ export default function ProspectionApp() {
   function deletePorte(id: string) {
     if (!window.confirm("Supprimer cette porte ?")) return;
     setData((current) => ({ ...current, portes: current.portes.filter((p) => p.id !== id) }));
+    deletePorteDb(supabase, id).catch((error: unknown) => syncFailed("La suppression a échoué.", error));
   }
 
   function updatePorte(id: string, changes: PorteChanges) {
@@ -263,6 +322,7 @@ export default function ProspectionApp() {
       ...current,
       portes: current.portes.map((p) => (p.id === id ? { ...p, ...changes } : p)),
     }));
+    updatePortes(supabase, [id], changes).catch((error: unknown) => syncFailed("La modification a échoué.", error));
     setEditingId(null);
     // Une porte qui sort du filtre actif disparaîtrait de la liste : on lève le filtre pour la garder visible.
     const stillMatches =
@@ -272,10 +332,12 @@ export default function ProspectionApp() {
   }
 
   function renameRue(key: string, name: string) {
+    const ids = data.portes.filter((p) => rueKey(p.rue) === key && !isPending(p)).map((p) => p.id);
     setData((current) => ({
       ...current,
       portes: current.portes.map((p) => (rueKey(p.rue) === key ? { ...p, rue: name } : p)),
     }));
+    updatePortes(supabase, ids, { rue: name }).catch((error: unknown) => syncFailed("Le renommage a échoué.", error));
     if (activeRueKey === key) setFilterRue(rueKey(name));
     setRenamingKey(null);
   }
@@ -294,8 +356,11 @@ export default function ProspectionApp() {
 
   function saveObjectif() {
     const value = Number.parseInt(objectifDraft, 10);
-    if (Number.isNaN(value) || value < 1) return;
+    if (Number.isNaN(value) || value < 1 || value > 10000) return;
     setData((current) => ({ ...current, objectif: value }));
+    saveSettings(supabase, userId, { objectif: value }).catch((error: unknown) =>
+      syncFailed("L'objectif n'a pas été enregistré.", error),
+    );
     setEditingObjectif(false);
   }
 
@@ -309,8 +374,33 @@ export default function ProspectionApp() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    setData((current) => ({ ...current, lastExport: new Date().toISOString() }));
+    const lastExport = new Date().toISOString();
+    setData((current) => ({ ...current, lastExport }));
+    saveSettings(supabase, userId, { last_export: lastExport }).catch((error: unknown) => console.error(error));
     setNotice({ kind: "ok", text: `${data.portes.length} porte(s) exportée(s).` });
+  }
+
+  /** Ajoute des portes au compte (doublons ignorés) et renvoie le nombre ajouté. */
+  async function addPortes(candidates: Porte[]): Promise<number> {
+    const drafts = newDrafts(data.portes, candidates);
+    const saved = await insertPortes(supabase, drafts);
+    setData((current) => ({ ...current, portes: [...current.portes, ...saved].sort(byDateDesc) }));
+    return saved.length;
+  }
+
+  async function importLocalData() {
+    if (!localData) return;
+    setImportingLocal(true);
+    try {
+      const added = await addPortes(localData.portes);
+      clearLocalData();
+      setLocalData(null);
+      setNotice({ kind: "ok", text: `${added} porte(s) récupérée(s) dans votre compte.` });
+    } catch (error) {
+      syncFailed("La récupération a échoué : les portes restent sur cet appareil.", error);
+    } finally {
+      setImportingLocal(false);
+    }
   }
 
   async function importCsv(file: File) {
@@ -321,21 +411,16 @@ export default function ProspectionApp() {
       if (text.includes("�")) text = new TextDecoder("windows-1252").decode(buffer);
 
       const { portes, skipped } = csvToPortes(text);
-      const known = new Set(data.portes.map((p) => p.id));
-      const added = portes.filter((p, index) => !known.has(p.id) && portes.findIndex((q) => q.id === p.id) === index);
-
-      setData((current) => ({
-        ...current,
-        portes: [...current.portes, ...added].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      }));
+      const added = await addPortes(portes);
       setNotice({
         kind: "ok",
         text:
-          `${added.length} porte(s) ajoutée(s), ${portes.length - added.length} déjà présente(s)` +
+          `${added} porte(s) ajoutée(s), ${portes.length - added} déjà présente(s)` +
           (skipped > 0 ? `, ${skipped} ligne(s) ignorée(s).` : "."),
       });
     } catch (error) {
       setNotice({ kind: "error", text: error instanceof Error ? error.message : "Import impossible." });
+      void reload();
     }
   }
 
@@ -343,7 +428,9 @@ export default function ProspectionApp() {
     const hint = data.lastExport ? "" : "\n\nVous n'avez encore jamais exporté : pensez à sauvegarder d'abord.";
     if (!window.confirm(`Supprimer les ${data.portes.length} porte(s) enregistrée(s) ? Action irréversible.${hint}`)) return;
     setData((current) => ({ ...current, portes: [] }));
-    setNotice({ kind: "ok", text: "Données réinitialisées." });
+    deleteAllPortes(supabase, userId)
+      .then(() => setNotice({ kind: "ok", text: "Données réinitialisées." }))
+      .catch((error: unknown) => syncFailed("La réinitialisation a échoué.", error));
   }
 
   const tiles = [
@@ -357,6 +444,36 @@ export default function ProspectionApp() {
 
   return (
     <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:space-y-8 lg:py-10">
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          <span>Impossible de charger vos données. Vérifiez votre connexion.</span>
+          <button type="button" onClick={() => void reload()} className="font-bold underline">
+            Réessayer
+          </button>
+        </div>
+      )}
+      {!loaded && !loadError && (
+        <p role="status" className="text-sm text-black/55">
+          Chargement de vos portes…
+        </p>
+      )}
+      {loaded && localData && (
+        <div className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+          <p className="text-sm">
+            <strong>{localData.portes.length} porte(s)</strong> saisies sur cet appareil avant la mise en ligne n&apos;ont
+            pas encore été enregistrées dans votre compte.
+          </p>
+          <button
+            type="button"
+            onClick={() => void importLocalData()}
+            disabled={importingLocal}
+            className="rounded-xl bg-primary-dark px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-primary disabled:opacity-60"
+          >
+            {importingLocal ? "Récupération…" : "Les récupérer dans mon compte"}
+          </button>
+        </div>
+      )}
+
       {/* Bandeau objectif */}
       <div className="rounded-3xl bg-[color-mix(in_srgb,var(--color-primary-dark)_55%,black)] p-5 text-white sm:p-7 lg:grid lg:grid-cols-[1fr_minmax(0,30rem)] lg:items-center lg:gap-10">
         <div>
@@ -566,12 +683,6 @@ export default function ProspectionApp() {
                 {notice.text}
               </p>
             )}
-            {storageError && (
-              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-                Impossible d&apos;enregistrer sur cet appareil (navigation privée ou stockage plein). Exportez vos
-                données maintenant.
-              </p>
-            )}
           </div>
 
           {/* Sauvegarde / import / reset */}
@@ -579,8 +690,8 @@ export default function ProspectionApp() {
             <div className="space-y-3 rounded-2xl border border-black/10 bg-black/[0.02] p-4">
               <h2 className="text-lg font-semibold">Données</h2>
               <p className="text-sm text-black/60">
-                Les portes sont stockées <strong>sur cet appareil uniquement</strong>. Exportez régulièrement : le
-                fichier s&apos;ouvre dans Excel et permet de tout restaurer après un changement de téléphone.{" "}
+                Les portes sont enregistrées <strong>dans votre compte</strong> et retrouvées sur tous vos appareils.
+                L&apos;export s&apos;ouvre dans Excel ; l&apos;import ajoute des portes depuis un fichier.{" "}
                 {data.lastExport ? `Dernier export : ${formatDate(data.lastExport)}.` : "Aucun export pour l'instant."}
               </p>
               <div className="grid grid-cols-2 gap-3">
@@ -616,12 +727,6 @@ export default function ProspectionApp() {
                 Réinitialiser les données
               </button>
             </div>
-
-            <form method="post" action="/api/prospection/logout" className="text-center">
-              <button type="submit" className="text-sm text-black/50 underline-offset-2 hover:underline">
-                Se déconnecter
-              </button>
-            </form>
           </div>
         </div>
 
@@ -774,7 +879,7 @@ export default function ProspectionApp() {
                         </p>
                         {porte.commentaire && <p className="mt-1 break-words text-sm">{porte.commentaire}</p>}
                       </div>
-                      <div className="flex shrink-0 gap-1">
+                      <div className={`flex shrink-0 gap-1 ${isPending(porte) ? "invisible" : ""}`}>
                         <button
                           type="button"
                           onClick={() => setEditingId(porte.id)}
