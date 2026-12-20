@@ -1,5 +1,6 @@
 import Hero from "@/components/Hero";
 import Stats from "@/components/Stats";
+import SimulateurParcours from "@/components/SimulateurParcours";
 import EngagementPillars from "@/components/EngagementPillars";
 import About from "@/components/About";
 import Method from "@/components/Method";
@@ -44,6 +45,7 @@ export default function Home() {
       />
       <Hero />
       <Stats />
+      <SimulateurParcours />
       <EngagementPillars />
       <About />
       <Method />
@@ -71,6 +73,12 @@ export default function Home() {
               className="rounded-full bg-primary px-8 py-4 text-sm font-bold text-white shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:bg-primary-dark"
             >
               Demander mon étude gratuite
+            </a>
+            <a
+              href="/etude-consommation"
+              className="rounded-full border border-white/25 px-8 py-4 text-sm font-bold text-white transition-colors hover:border-white hover:bg-white/10"
+            >
+              Simuler mes dépenses
             </a>
             <a
               href={`tel:${defaultConfig.phoneHref}`}

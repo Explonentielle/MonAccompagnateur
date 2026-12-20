@@ -125,10 +125,10 @@ export default function Hero() {
               Demander mon étude gratuite
             </a>
             <a
-              href="/#methode"
+              href="/etude-consommation"
               className="rounded-full border border-white/25 px-7 py-3.5 text-sm font-bold text-white transition-colors hover:border-primary-light hover:text-primary-light"
             >
-              Découvrir notre méthode
+              Simuler mes dépenses
             </a>
           </div>
 

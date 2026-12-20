@@ -4,11 +4,13 @@ import type { SiteConfig } from "@/lib/site-config";
 import MobileMenu from "./MobileMenu";
 import WhatsAppIcon from "./WhatsAppIcon";
 
+// `large` : masqué du menu horizontal sous 1440 px faute de place (toujours dans le menu mobile).
 const links = [
+  { href: "/etude-consommation", label: "Simulateur" },
   { href: "/#methode", label: "Notre méthode" },
   { href: "/#solutions", label: "Nos solutions" },
   { href: "/partenaires", label: "Nos partenaires" },
-  { href: "/#qui-sommes-nous", label: "Qui sommes-nous" },
+  { href: "/#qui-sommes-nous", label: "Qui sommes-nous", large: true },
   { href: "/devenir-accompagnateur", label: "Devenir accompagnateur" },
 ];
 
@@ -33,7 +35,9 @@ export default function Header({ config }: { config: SiteConfig }) {
             <Link
               key={link.href}
               href={link.href}
-              className="group relative whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-semibold text-secondary/70 transition-colors hover:text-secondary"
+              className={`group relative whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-semibold text-secondary/70 transition-colors hover:text-secondary ${
+                link.large ? "hidden min-[1440px]:block" : ""
+              }`}
             >
               {link.label}
               <span className="absolute inset-x-2.5 -bottom-0.5 h-0.5 origin-left scale-x-0 rounded-full bg-primary transition-transform duration-300 group-hover:scale-x-100" />

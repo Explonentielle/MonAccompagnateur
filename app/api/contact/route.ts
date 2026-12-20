@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { FORMATS, isFormatEtude } from "@/components/AccompagnementOffre";
 
 const CONTACT_EMAIL = "willy.votreaccompagnateur@gmail.com";
 const MAX_INVOICE_BYTES = 8 * 1024 * 1024;
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
     commune,
     projectType,
     timeSlot,
+    format,
     message,
     consent,
     invoice,
@@ -64,7 +66,9 @@ export async function POST(request: Request) {
 
   const resend = new Resend(apiKey);
 
+  const formatLabel = isFormatEtude(format) ? FORMATS[format].libelle : null;
   const fields: [string, string][] = [
+    ...(formatLabel ? [["Format souhaité", formatLabel] as [string, string]] : []),
     ["Nom", String(name)],
     ["Email", String(email)],
     ["Téléphone", String(phone)],
@@ -101,7 +105,7 @@ export async function POST(request: Request) {
     from: "Votre Accompagnateur <contact@votreaccompagnateur.fr>",
     to: CONTACT_EMAIL,
     replyTo: email,
-    subject: `Nouvelle demande d'étude — ${name}`,
+    subject: `Nouvelle demande d'étude${formatLabel ? ` (${formatLabel})` : ""} — ${name}`,
     html,
     text,
     attachments,

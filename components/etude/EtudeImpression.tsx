@@ -14,7 +14,7 @@ export default function EtudeImpression({
   etude: Etude;
   elec: number;
   gaz: number;
-  client: { nom: string; commune: string };
+  client: { nom: string; adresse: string };
   accompagnateur: string;
   date: string;
 }) {
@@ -41,7 +41,7 @@ export default function EtudeImpression({
       <h1 className="mt-5 text-2xl font-extrabold">Étude de consommation énergétique</h1>
       <p className="mt-1 text-sm">
         {client.nom ? <strong>{client.nom}</strong> : "Client"}
-        {client.commune ? ` · ${client.commune}` : ""} · Étude réalisée par {accompagnateur}
+        {client.adresse ? ` · ${client.adresse}` : ""} · Étude réalisée par {accompagnateur}
       </p>
 
       <section className="mt-5 grid grid-cols-3 gap-3">

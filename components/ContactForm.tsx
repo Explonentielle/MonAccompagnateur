@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { FORMATS, MaisonIcon, VisioIcon } from "@/components/AccompagnementOffre";
+import type { FormatEtude } from "@/components/AccompagnementOffre";
 
 type Status = "idle" | "sending" | "success" | "error";
 
@@ -16,7 +18,13 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-export default function ContactForm({ defaultMessage }: { defaultMessage?: string }) {
+export default function ContactForm({
+  defaultMessage,
+  defaultFormat,
+}: {
+  defaultMessage?: string;
+  defaultFormat?: FormatEtude;
+}) {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -75,8 +83,8 @@ export default function ContactForm({ defaultMessage }: { defaultMessage?: strin
           Merci, votre demande a bien été envoyée !
         </p>
         <p className="mt-1 text-sm text-secondary/70">
-          Nous vous recontactons dans les meilleurs délais pour organiser
-          votre étude gratuite.
+          Nous vous recontactons dans les meilleurs délais pour fixer
+          le rendez-vous de votre étude gratuite.
         </p>
       </div>
     );
@@ -84,6 +92,36 @@ export default function ContactForm({ defaultMessage }: { defaultMessage?: strin
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      <fieldset>
+        <legend className="block text-sm font-bold text-secondary">Comment souhaitez-vous faire votre étude ?</legend>
+        <div className="mt-1.5 grid gap-3 sm:grid-cols-2">
+          {(["visio", "domicile"] as const).map((format) => (
+            <label
+              key={format}
+              className="flex cursor-pointer items-start gap-3 rounded-xl border border-black/10 bg-white p-4 transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:checked]:ring-2 has-[:checked]:ring-primary/30"
+            >
+              <input
+                type="radio"
+                name="format"
+                value={format}
+                required
+                defaultChecked={defaultFormat === format}
+                className="sr-only"
+              />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary-dark">
+                {format === "visio" ? <VisioIcon className="h-5 w-5" /> : <MaisonIcon className="h-5 w-5" />}
+              </span>
+              <span>
+                <span className="block text-sm font-bold text-secondary">
+                  {format === "visio" ? "En visioconférence" : "À domicile"}
+                </span>
+                <span className="block text-xs text-secondary/60">{FORMATS[format].detail}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="name" className="block text-sm font-bold text-secondary">
@@ -235,7 +273,7 @@ export default function ContactForm({ defaultMessage }: { defaultMessage?: strin
         disabled={status === "sending"}
         className="w-full rounded-full bg-primary px-6 py-4 text-sm font-bold text-white shadow-lg shadow-primary/30 transition-all hover:-translate-y-0.5 hover:bg-primary-dark disabled:opacity-60"
       >
-        {status === "sending" ? "Envoi en cours..." : "Demander mon étude gratuite"}
+        {status === "sending" ? "Envoi en cours..." : "Réserver mon accompagnement gratuit"}
       </button>
     </form>
   );

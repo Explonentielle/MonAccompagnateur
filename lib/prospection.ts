@@ -109,6 +109,99 @@ export function computeStatsByRue(portes: Porte[]): RueStats[] {
     .sort((a, b) => b.total - a.total || a.rue.localeCompare(b.rue, "fr"));
 }
 
+/* -------------------------------- Relances -------------------------------- */
+
+/** Résultats qui appellent un nouveau passage, du plus prioritaire au moins prioritaire. */
+export const RELANCE_TYPES: { resultat: Resultat; titre: string; aide: string }[] = [
+  { resultat: "rdv_propose", titre: "RDV à confirmer", aide: "Un RDV a été proposé : rappeler ou repasser pour le fixer." },
+  { resultat: "discussion", titre: "À recontacter", aide: "Vraie discussion sans RDV : une deuxième visite peut aboutir." },
+  { resultat: "absent", titre: "À repasser", aide: "Personne n'a ouvert : repasser à un autre moment de la journée." },
+];
+
+export interface Relance {
+  porte: Porte; // dernier passage à cette adresse
+  passages: number;
+}
+
+/** Une adresse = rue + numéro ; sans numéro, chaque porte est traitée à part. */
+function adresseKey(porte: Porte): string {
+  const numero = normalize(porte.numero);
+  return numero ? `${rueKey(porte.rue)}|${numero}` : `porte|${porte.id}`;
+}
+
+/**
+ * Portes à relancer : pour chaque adresse, le dernier passage s'il s'agit d'un RDV proposé,
+ * d'une discussion ou d'un absent. Une adresse sort de la liste dès qu'un nouveau passage
+ * donne un autre résultat (RDV obtenu, échange rapide…).
+ */
+export function computeRelances(portes: Porte[]): Map<Resultat, Relance[]> {
+  const byAdresse = new Map<string, Relance>();
+  for (const porte of portes) {
+    const key = adresseKey(porte);
+    const current = byAdresse.get(key);
+    if (!current) byAdresse.set(key, { porte, passages: 1 });
+    else {
+      current.passages++;
+      if (porte.createdAt > current.porte.createdAt) current.porte = porte;
+    }
+  }
+  const groups = new Map<Resultat, Relance[]>(RELANCE_TYPES.map((type) => [type.resultat, []]));
+  for (const relance of byAdresse.values()) groups.get(relance.porte.resultat)?.push(relance);
+  for (const list of groups.values()) list.sort((a, b) => b.porte.createdAt.localeCompare(a.porte.createdAt));
+  return groups;
+}
+
+/** Portes regroupées par jour (plus récent d'abord), avec un libellé lisible. */
+export function groupByDay(portes: Porte[]): { label: string; portes: Porte[] }[] {
+  const today = new Date();
+  const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+
+  const groups: { key: string; label: string; portes: Porte[] }[] = [];
+  for (const porte of [...portes].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+    const date = new Date(porte.createdAt);
+    const key = dayKey(date);
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== key) {
+      const label =
+        key === dayKey(today)
+          ? "Aujourd'hui"
+          : key === dayKey(yesterday)
+            ? "Hier"
+            : date.toLocaleDateString("fr-FR", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+              });
+      group = { key, label, portes: [] };
+      groups.push(group);
+    }
+    group.portes.push(porte);
+  }
+  return groups.map(({ label, portes: list }) => ({ label, portes: list }));
+}
+
+/** Recherche sans accents ni casse dans la rue, le numéro et le commentaire. */
+export function matchesSearch(porte: Porte, search: string): boolean {
+  const needle = normalize(search);
+  if (!needle) return true;
+  return normalize(`${porte.numero} ${porte.rue} ${porte.commentaire}`).includes(needle);
+}
+
+/** « il y a 3 jours », « aujourd'hui »… */
+export function formatAge(iso: string): string {
+  const start = new Date(iso);
+  const today = new Date();
+  start.setHours(0, 0, 0, 0);
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((today.getTime() - start.getTime()) / 86_400_000);
+  if (days <= 0) return "aujourd'hui";
+  if (days === 1) return "hier";
+  return `il y a ${days} jours`;
+}
+
 /* --------------------- Ancien stockage sur l'appareil --------------------- */
 
 const STORAGE_KEY = "prospection:v1";

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import PageHeader from "@/components/PageHeader";
 import ContactForm from "@/components/ContactForm";
+import { isFormatEtude } from "@/components/AccompagnementOffre";
 import WhatsAppIcon from "@/components/WhatsAppIcon";
 import { defaultConfig } from "@/lib/site-config";
 import { calculerEtude, formatEuros, isTaux, parseMontant } from "@/lib/etude";
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 
 const reassurances = [
   "Étude 100 % gratuite",
+  "En visio ou à domicile",
   "Sans engagement",
   "Réponse rapide",
   "Un interlocuteur unique",
@@ -36,13 +38,15 @@ function simulationMessage(params: Record<string, string | string[] | undefined>
 }
 
 export default async function ContactPage({ searchParams }: PageProps<"/contact">) {
-  const defaultMessage = simulationMessage(await searchParams);
+  const params = await searchParams;
+  const defaultMessage = simulationMessage(params);
+  const defaultFormat = isFormatEtude(params.format) ? params.format : undefined;
 
   return (
     <>
       <PageHeader
-        title="Demandez votre étude gratuite"
-        subtitle="Sans engagement, réponse rapide par téléphone ou par email."
+        title="Réservez votre étude gratuite"
+        subtitle="En visioconférence (45 minutes maximum) ou à domicile. Sans engagement, réponse rapide par téléphone ou par email."
       />
 
       <section className="relative z-10 -mt-12 pb-24">
@@ -90,7 +94,7 @@ export default async function ContactPage({ searchParams }: PageProps<"/contact"
           </aside>
 
           <div className="rounded-[2rem] border border-black/[0.06] bg-white p-8 shadow-2xl shadow-black/10 sm:p-10">
-            <ContactForm defaultMessage={defaultMessage} />
+            <ContactForm defaultMessage={defaultMessage} defaultFormat={defaultFormat} />
           </div>
         </div>
       </section>

@@ -7,7 +7,7 @@ import EtudeImpression from "@/components/etude/EtudeImpression";
 import EtudeResultats from "@/components/etude/EtudeResultats";
 import type { EtudeSaisie } from "@/components/etude/EtudeResultats";
 import { TAUX_PAR_DEFAUT, calculerEtude, formatEuros, parseMontant } from "@/lib/etude";
-import { formatDateFr, montantToInput } from "@/lib/etude-record";
+import { formatAdresse, formatDateFr, montantToInput } from "@/lib/etude-record";
 import type { EtudeRecord } from "@/lib/etude-record";
 import { createClient } from "@/lib/supabase/client";
 
@@ -15,6 +15,8 @@ interface Fiche {
   nom: string;
   email: string;
   telephone: string;
+  adresse: string;
+  codePostal: string;
   commune: string;
 }
 
@@ -44,6 +46,8 @@ export default function EtudeEditor({
     nom: initial?.clientNom ?? "",
     email: initial?.clientEmail ?? "",
     telephone: initial?.clientTelephone ?? "",
+    adresse: initial?.clientAdresse ?? "",
+    codePostal: initial?.clientCodePostal ?? "",
     commune: initial?.clientCommune ?? "",
   });
   const [saisie, setSaisie] = useState<EtudeSaisie>({
@@ -82,6 +86,8 @@ export default function EtudeEditor({
       client_email: email || null,
       client_telephone: fiche.telephone.trim() || null,
       client_commune: fiche.commune.trim() || null,
+      client_adresse: fiche.adresse.trim() || null,
+      client_code_postal: fiche.codePostal.trim() || null,
       elec_mensuel: elec,
       gaz_mensuel: gaz,
       taux: saisie.taux,
@@ -179,8 +185,18 @@ export default function EtudeEditor({
       router.refresh();
     });
 
-  const field = (key: keyof Fiche, label: string, props: { type?: string; autoComplete?: string; inputMode?: "tel" | "email" }) => (
-    <label className="block text-sm font-bold">
+  const field = (
+    key: keyof Fiche,
+    label: string,
+    props: {
+      type?: string;
+      autoComplete?: string;
+      inputMode?: "tel" | "email" | "numeric";
+      maxLength?: number;
+      placeholder?: string;
+    },
+  ) => (
+    <label className="block min-w-0 text-sm font-bold">
       {label}
       <input
         {...props}
@@ -199,16 +215,36 @@ export default function EtudeEditor({
           <Link href="/prospection/etudes" className="text-sm font-semibold text-primary-dark hover:underline">
             ← Toutes les études
           </Link>
-          {envoyeeLe && <p className="text-sm text-black/55">Envoyée au client le {formatDateFr(envoyeeLe)}</p>}
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="rounded-full bg-secondary/5 px-3 py-1 font-semibold text-secondary/80">
+              Par {accompagnateur}
+              {initial ? ` · ${formatDateFr(initial.createdAt)}` : ""}
+            </span>
+            {envoyeeLe && (
+              <span className="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary-dark">
+                Envoyée le {formatDateFr(envoyeeLe)}
+              </span>
+            )}
+          </div>
         </div>
 
         <section className="rounded-3xl border border-black/10 bg-white p-5 sm:p-6">
           <h2 className="text-xl font-semibold">Fiche client</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {field("nom", "Nom", { autoComplete: "off" })}
-            {field("commune", "Commune", { autoComplete: "off" })}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="sm:col-span-2 lg:col-span-1">{field("nom", "Nom", { autoComplete: "off" })}</div>
             {field("email", "Email", { type: "email", inputMode: "email", autoComplete: "off" })}
             {field("telephone", "Téléphone", { type: "tel", inputMode: "tel", autoComplete: "off" })}
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem] lg:grid-cols-[minmax(0,2fr)_8rem_minmax(0,1fr)]">
+            <div className="sm:col-span-2 lg:col-span-1">
+              {field("adresse", "Adresse (facultatif)", {
+                autoComplete: "off",
+                maxLength: 200,
+                placeholder: "Ex. : 12 rue des Lilas",
+              })}
+            </div>
+            {field("codePostal", "Code postal", { autoComplete: "off", inputMode: "numeric", maxLength: 10 })}
+            {field("commune", "Commune", { autoComplete: "off" })}
           </div>
           <p className="mt-3 text-xs text-black/55">
             Informez le client que ses coordonnées et ses montants sont enregistrés pour le suivi de son étude
@@ -268,7 +304,7 @@ export default function EtudeEditor({
         etude={etude}
         elec={elec}
         gaz={gaz}
-        client={{ nom: fiche.nom.trim(), commune: fiche.commune.trim() }}
+        client={{ nom: fiche.nom.trim(), adresse: formatAdresse(fiche) }}
         accompagnateur={accompagnateur}
         date={formatDateFr(initial?.createdAt ?? new Date().toISOString())}
       />

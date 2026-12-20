@@ -10,6 +10,8 @@ export interface EtudeRecord {
   clientEmail: string;
   clientTelephone: string;
   clientCommune: string;
+  clientAdresse: string;
+  clientCodePostal: string;
   elec: number;
   gaz: number;
   taux: Taux;
@@ -26,12 +28,20 @@ export function toEtudeRecord(row: Tables<"etudes">): EtudeRecord {
     clientEmail: row.client_email ?? "",
     clientTelephone: row.client_telephone ?? "",
     clientCommune: row.client_commune ?? "",
+    clientAdresse: row.client_adresse ?? "",
+    clientCodePostal: row.client_code_postal ?? "",
     elec: Number(row.elec_mensuel),
     gaz: Number(row.gaz_mensuel),
     taux: isTaux(taux) ? taux : TAUX_PAR_DEFAUT,
     envoyeeLe: row.envoyee_le,
     createdAt: row.created_at,
   };
+}
+
+/** « 12 rue des Lilas, 33000 Bordeaux » à partir des morceaux renseignés (chaîne vide si aucun). */
+export function formatAdresse(parts: { adresse: string; codePostal: string; commune: string }): string {
+  const ville = [parts.codePostal.trim(), parts.commune.trim()].filter(Boolean).join(" ");
+  return [parts.adresse.trim(), ville].filter(Boolean).join(", ");
 }
 
 /** Montant pour un champ de saisie : « 89,9 », vide pour 0. */

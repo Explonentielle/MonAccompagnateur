@@ -11,6 +11,8 @@ export type Database = {
     Tables: {
       etudes: {
         Row: {
+          client_adresse: string | null;
+          client_code_postal: string | null;
           client_commune: string | null;
           client_email: string | null;
           client_nom: string;
@@ -25,6 +27,8 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          client_adresse?: string | null;
+          client_code_postal?: string | null;
           client_commune?: string | null;
           client_email?: string | null;
           client_nom?: string;
@@ -39,6 +43,8 @@ export type Database = {
           user_id?: string;
         };
         Update: {
+          client_adresse?: string | null;
+          client_code_postal?: string | null;
           client_commune?: string | null;
           client_email?: string | null;
           client_nom?: string;
