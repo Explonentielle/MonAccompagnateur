@@ -25,6 +25,12 @@ export function formatHeure(iso: string): string {
   return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
+/** « 15/12 à 19:39 » */
+export function formatDateHeure(iso: string): string {
+  const jour = new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
+  return `${jour} à ${formatHeure(iso)}`;
+}
+
 export function formatDateCourte(iso: string): string {
   return new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
@@ -34,3 +40,6 @@ export const TEMP_PREFIX = "tmp-";
 export const isPending = (porte: Porte) => porte.id.startsWith(TEMP_PREFIX);
 
 export type PorteChanges = Pick<Porte, "rue" | "numero" | "resultat" | "commentaire">;
+
+/** Nouveau passage à une adresse déjà enregistrée : nouveau résultat, commentaire et date. */
+export type PassageChanges = Pick<Porte, "resultat" | "commentaire" | "createdAt">;

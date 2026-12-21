@@ -8,6 +8,7 @@ import {
   computeStatsByRue,
   csvToPortes,
   emptyData,
+  findPorteAdresse,
   loadLocalData,
   newId,
   porteSignature,
@@ -30,7 +31,7 @@ import PorteForm, { EMPTY_DRAFT } from "./PorteForm";
 import type { PorteDraftState } from "./PorteForm";
 import RelancesPanel from "./RelancesPanel";
 import RuesPanel from "./RuesPanel";
-import type { PorteChanges } from "./ui";
+import type { PassageChanges, PorteChanges } from "./ui";
 import { TEMP_PREFIX, adresseLabel, formatDateCourte, isPending, secondaryButtonClass } from "./ui";
 
 type Notice = { kind: "ok" | "error"; text: string };
@@ -145,6 +146,8 @@ export default function ProspectionApp({
   const activeRue = statsByRue.find((s) => s.key === rueFilter) ?? null;
   // Sur ordinateur, la saisie est toujours à gauche : l'onglet « Saisir » y affiche les relances.
   const panelTab: Exclude<Tab, "saisir"> = tab === "saisir" ? "relances" : tab;
+  // Une adresse (rue + numéro) n'est enregistrée qu'une fois : une nouvelle saisie la met à jour.
+  const existante = readOnly ? null : findPorteAdresse(data.portes, draft.rue, draft.numero);
 
   function addPorte(porteDraft: PorteDraft, message: string) {
     // Affichage immédiat, puis remplacement par la version enregistrée.
@@ -158,20 +161,28 @@ export default function ProspectionApp({
     setNotice({ kind: "ok", text: message });
   }
 
+  /** Nouveau passage à une adresse déjà enregistrée : on met à jour la porte au lieu d'en créer une autre. */
+  function majPorte(porte: Porte, changes: PassageChanges, message: string): boolean {
+    if (isPending(porte)) {
+      setNotice({ kind: "error", text: "Cette porte est encore en cours d'enregistrement. Réessayez dans un instant." });
+      return false;
+    }
+    updatePorte(porte.id, changes);
+    setNotice({ kind: "ok", text: message });
+    return true;
+  }
+
   function handleSubmit() {
     if (!draft.rue.trim()) return setFormError("Indiquez la rue ou le secteur.");
     if (!draft.resultat) return setFormError("Choisissez le résultat de la visite.");
     setFormError(null);
-    addPorte(
-      {
-        createdAt: new Date().toISOString(),
-        rue: draft.rue.trim(),
-        numero: draft.numero.trim(),
-        resultat: draft.resultat,
-        commentaire: draft.commentaire.trim(),
-      },
-      `Porte enregistrée : ${adresseLabel({ rue: draft.rue.trim(), numero: draft.numero.trim() })}.`,
-    );
+    const adresse = adresseLabel({ rue: draft.rue.trim(), numero: draft.numero.trim() });
+    const changes = { createdAt: new Date().toISOString(), resultat: draft.resultat, commentaire: draft.commentaire.trim() };
+    if (existante) {
+      if (!majPorte(existante, changes, `Porte mise à jour : ${adresse}.`)) return;
+    } else {
+      addPorte({ ...changes, rue: draft.rue.trim(), numero: draft.numero.trim() }, `Porte enregistrée : ${adresse}.`);
+    }
     // On garde la rue et le numéro (porte suivante = ±2), on repart de zéro pour le reste.
     setDraft((current) => ({ ...current, resultat: null, commentaire: "" }));
   }
@@ -186,14 +197,9 @@ export default function ProspectionApp({
   function rdvObtenu(porte: Porte) {
     const commentaire = window.prompt(`RDV obtenu au ${adresseLabel(porte)}.\nDate du RDV ou commentaire (facultatif) :`, "");
     if (commentaire === null) return;
-    addPorte(
-      {
-        createdAt: new Date().toISOString(),
-        rue: porte.rue,
-        numero: porte.numero,
-        resultat: "rdv_obtenu",
-        commentaire: commentaire.trim(),
-      },
+    majPorte(
+      porte,
+      { createdAt: new Date().toISOString(), resultat: "rdv_obtenu", commentaire: commentaire.trim() },
       `RDV obtenu enregistré : ${adresseLabel(porte)}.`,
     );
   }
@@ -204,7 +210,7 @@ export default function ProspectionApp({
     deletePorteDb(supabase, id).catch((error: unknown) => syncFailed("La suppression a échoué.", error));
   }
 
-  function updatePorte(id: string, changes: PorteChanges) {
+  function updatePorte(id: string, changes: PorteChanges | PassageChanges) {
     setData((current) => ({
       ...current,
       portes: current.portes.map((p) => (p.id === id ? { ...p, ...changes } : p)),
@@ -466,15 +472,28 @@ export default function ProspectionApp({
         })}
       </div>
 
+      {/* Message fixé en bas de l'écran : visible quel que soit le défilement (téléphone, tablette).
+          Sur téléphone, placé au-dessus de la bulle du chatbot. */}
       {notice && (
-        <p
+        <div
           role={notice.kind === "ok" ? "status" : "alert"}
-          className={`rounded-xl px-4 py-3 text-sm font-medium ${
-            notice.kind === "ok" ? "bg-primary/10 text-primary-dark" : "bg-red-50 text-red-700"
+          className={`fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold shadow-xl sm:bottom-6 ${
+            notice.kind === "ok" ? "bg-primary-dark text-white" : "bg-red-600 text-white"
           }`}
         >
-          {notice.text}
-        </p>
+          <span aria-hidden="true">{notice.kind === "ok" ? "✓" : "!"}</span>
+          <span className="flex-1">{notice.text}</span>
+          {notice.kind === "error" && (
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Fermer le message"
+              className="-mr-1 rounded-lg px-2 py-1 text-white/80 hover:bg-white/15 hover:text-white"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       )}
 
       <div className={`grid gap-6 ${readOnly ? "" : "lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[26rem_minmax(0,1fr)]"}`}>
@@ -486,6 +505,7 @@ export default function ProspectionApp({
               onSubmit={handleSubmit}
               error={formError}
               rues={statsByRue.map((s) => s.rue)}
+              existante={existante}
             />
           </div>
         )}

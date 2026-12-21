@@ -8,7 +8,7 @@ import type { PorteChanges } from "./ui";
 import {
   adresseLabel,
   fieldLabelClass,
-  formatHeure,
+  formatDateHeure,
   inputClass,
   isPending,
   resultatEmoji,
@@ -236,7 +236,7 @@ export default function HistoriquePanel({
                     <div className="min-w-0 flex-1">
                       <p className="break-words font-semibold">{adresseLabel(porte)}</p>
                       <p className="text-sm text-black/60">
-                        {resultatLabel(porte.resultat)} <span className="whitespace-nowrap">· {formatHeure(porte.createdAt)}</span>
+                        {resultatLabel(porte.resultat)} <span className="whitespace-nowrap">· {formatDateHeure(porte.createdAt)}</span>
                       </p>
                       {porte.commentaire && <p className="mt-1 break-words text-sm">{porte.commentaire}</p>}
                     </div>

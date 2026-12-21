@@ -1,9 +1,9 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { RESULTATS } from "@/lib/prospection";
-import type { Resultat } from "@/lib/prospection";
-import { inputClass, secondaryButtonClass } from "./ui";
+import { RESULTATS, resultatLabel } from "@/lib/prospection";
+import type { Porte, Resultat } from "@/lib/prospection";
+import { formatDateHeure, inputClass, resultatEmoji, secondaryButtonClass } from "./ui";
 
 export interface PorteDraftState {
   rue: string;
@@ -21,12 +21,15 @@ export default function PorteForm({
   onSubmit,
   error,
   rues,
+  existante,
 }: {
   draft: PorteDraftState;
   onChange: (changes: Partial<PorteDraftState>) => void;
   onSubmit: () => void;
   error: string | null;
   rues: string[];
+  /** Porte déjà enregistrée à cette adresse : l'enregistrement la mettra à jour. */
+  existante: Porte | null;
 }) {
   function stepNumero(delta: number) {
     const current = Number.parseInt(draft.numero, 10);
@@ -94,6 +97,15 @@ export default function PorteForm({
               +2
             </button>
           </div>
+          {existante && (
+            <p role="status" className="mt-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2.5 text-sm text-secondary">
+              <span className="font-semibold">Déjà enregistrée :</span>{" "}
+              <span aria-hidden="true">{resultatEmoji(existante.resultat)} </span>
+              {resultatLabel(existante.resultat)}, le {formatDateHeure(existante.createdAt)}.
+              <br />
+              <span className="text-black/60">L&apos;enregistrement mettra à jour cette porte.</span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -151,7 +163,7 @@ export default function PorteForm({
         type="submit"
         className="w-full rounded-2xl bg-primary-dark px-4 py-4 text-lg font-bold text-white transition-colors hover:bg-primary"
       >
-        ✓ Enregistrer la porte
+        {existante ? "✓ Mettre à jour la porte" : "✓ Enregistrer la porte"}
       </button>
     </form>
   );

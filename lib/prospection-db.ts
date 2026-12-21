@@ -60,10 +60,12 @@ export async function insertPortes(supabase: BrowserSupabase, drafts: PorteDraft
 export async function updatePortes(
   supabase: BrowserSupabase,
   ids: string[],
-  changes: Partial<Pick<Porte, "rue" | "numero" | "resultat" | "commentaire">>,
+  changes: Partial<Pick<Porte, "rue" | "numero" | "resultat" | "commentaire" | "createdAt">>,
 ): Promise<void> {
   if (ids.length === 0) return;
-  const { error } = await supabase.from("portes").update(changes).in("id", ids);
+  const { createdAt, ...rest } = changes;
+  const row = createdAt ? { ...rest, created_at: createdAt } : rest;
+  const { error } = await supabase.from("portes").update(row).in("id", ids);
   if (error) fail("Modification", error);
 }
 

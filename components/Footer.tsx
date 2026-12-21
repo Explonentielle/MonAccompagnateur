@@ -74,9 +74,11 @@ export default function Footer({ config }: { config: SiteConfig }) {
             </a>
             <a
               href={`mailto:${config.email}`}
-              className="mt-3 block break-all text-sm text-white/70 transition-colors hover:text-white"
+              className="mt-3 block break-words text-sm text-white/70 transition-colors hover:text-white"
             >
-              {config.email}
+              {/* Coupure possible seulement avant « @ », jamais au milieu d'un mot. */}
+              {config.email.split("@")[0]}
+              <wbr />@{config.email.split("@")[1]}
             </a>
             {config.zone && <p className="mt-2 text-sm text-white/50">{config.zone}</p>}
           </div>
@@ -84,11 +86,12 @@ export default function Footer({ config }: { config: SiteConfig }) {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 py-5 text-xs text-white/40 sm:flex-row">
+        {/* Copyright puis tous les liens en dessous, sur une ligne : plus de lien orphelin quand la place manque. */}
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2.5 px-6 py-5 text-xs text-white/40 md:items-start">
           <span>
             &copy; {new Date().getFullYear()} {config.brandName}. Tous droits réservés.
           </span>
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+          <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 whitespace-nowrap text-center sm:flex sm:items-center sm:gap-x-5 md:justify-start">
             <Link href="/mentions-legales" className="transition-colors hover:text-white/70">
               Mentions légales
             </Link>

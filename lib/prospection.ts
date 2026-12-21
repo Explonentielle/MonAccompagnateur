@@ -141,6 +141,20 @@ function adresseKey(porte: Porte): string {
 }
 
 /**
+ * Porte déjà enregistrée à cette adresse (rue comparée comme dans l'onglet Rues, numéro exact),
+ * la plus récente s'il y en a plusieurs. Sans numéro, chaque porte est distincte : renvoie null.
+ */
+export function findPorteAdresse(portes: Porte[], rue: string, numero: string): Porte | null {
+  if (!normalize(numero) || !rue.trim()) return null;
+  const key = adresseKey({ id: "", createdAt: "", rue, numero, resultat: "absent", commentaire: "" });
+  let found: Porte | null = null;
+  for (const porte of portes) {
+    if (adresseKey(porte) === key && (!found || porte.createdAt > found.createdAt)) found = porte;
+  }
+  return found;
+}
+
+/**
  * Portes à relancer : pour chaque adresse, le dernier passage s'il s'agit d'un RDV proposé,
  * d'une étude ou d'un absent. Une adresse sort de la liste dès qu'un nouveau passage
  * donne un autre résultat (RDV obtenu, échange rapide…).
