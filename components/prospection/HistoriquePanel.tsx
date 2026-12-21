@@ -1,10 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { RESULTATS, groupByDay, matchesSearch, resultatLabel, rueKey } from "@/lib/prospection";
 import type { Porte, Resultat } from "@/lib/prospection";
 import type { PorteChanges } from "./ui";
+
+/**
+ * Porte ouverte en modification. `passage` : nouveau passage (la date passera à aujourd'hui),
+ * avec éventuellement le résultat et le commentaire déjà saisis. `cle` change à chaque demande.
+ */
+export interface EditionPorte {
+  id: string;
+  passage: boolean;
+  resultat?: Resultat;
+  commentaire?: string;
+  cle: number;
+}
 import {
   adresseLabel,
   fieldLabelClass,
@@ -20,17 +32,19 @@ const PAGE = 60;
 /** Formulaire d'édition affiché à la place d'une ligne de l'historique. */
 function PorteEditForm({
   porte,
+  edition,
   onSave,
   onCancel,
 }: {
   porte: Porte;
+  edition: EditionPorte;
   onSave: (changes: PorteChanges) => void;
   onCancel: () => void;
 }) {
   const [rue, setRue] = useState(porte.rue);
   const [numero, setNumero] = useState(porte.numero);
-  const [resultat, setResultat] = useState<Resultat>(porte.resultat);
-  const [commentaire, setCommentaire] = useState(porte.commentaire);
+  const [resultat, setResultat] = useState<Resultat>(edition.resultat ?? porte.resultat);
+  const [commentaire, setCommentaire] = useState(edition.commentaire ?? porte.commentaire);
   const [error, setError] = useState<string | null>(null);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -41,13 +55,23 @@ function PorteEditForm({
 
   return (
     <form onSubmit={submit} noValidate className="w-full space-y-3">
+      {edition.passage && (
+        <div className="rounded-xl bg-black/[0.04] px-3 py-2.5 text-sm">
+          <p className="font-bold">Nouveau passage : la date passera à aujourd&apos;hui.</p>
+          <p className="text-black/60">
+            Avant : <span aria-hidden="true">{resultatEmoji(porte.resultat)} </span>
+            {resultatLabel(porte.resultat)}, le {formatDateHeure(porte.createdAt)}
+            {porte.commentaire ? ` (${porte.commentaire})` : ""}
+          </p>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
         <label className={fieldLabelClass}>
           Rue / secteur
           <input
             value={rue}
             onChange={(event) => setRue(event.target.value)}
-            autoFocus
+            autoFocus={!edition.passage}
             autoComplete="off"
             className={`${inputClass} mt-1 font-normal`}
           />
@@ -120,6 +144,9 @@ export default function HistoriquePanel({
   rueFilter,
   onClearRue,
   readOnly,
+  edition,
+  onEdit,
+  onCancelEdit,
   onUpdate,
   onDelete,
 }: {
@@ -127,26 +154,42 @@ export default function HistoriquePanel({
   rueFilter: { key: string; label: string } | null;
   onClearRue: () => void;
   readOnly: boolean;
+  edition: EditionPorte | null;
+  onEdit: (porte: Porte) => void;
+  onCancelEdit: () => void;
   onUpdate: (id: string, changes: PorteChanges) => void;
   onDelete: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [resultat, setResultat] = useState<Resultat | "all">("all");
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
 
+  // La porte en cours de modification reste affichée, même hors filtres ou au-delà de la page.
   const filtered = portes.filter(
     (porte) =>
-      (!rueFilter || rueKey(porte.rue) === rueFilter.key) &&
-      (resultat === "all" || porte.resultat === resultat) &&
-      matchesSearch(porte, search),
+      porte.id === edition?.id ||
+      ((!rueFilter || rueKey(porte.rue) === rueFilter.key) &&
+        (resultat === "all" || porte.resultat === resultat) &&
+        matchesSearch(porte, search)),
   );
-  const days = groupByDay(filtered.slice(0, limit));
+  const page = filtered.slice(0, limit);
+  const enEdition = edition ? filtered.find((porte) => porte.id === edition.id) : undefined;
+  if (enEdition && !page.includes(enEdition)) page.push(enEdition);
+  const days = groupByDay(page);
   const filtersActive = Boolean(rueFilter) || resultat !== "all" || search.trim() !== "";
+
+  // Modification demandée depuis ailleurs (fenêtre « porte existante », relances) : on l'amène à l'écran.
+  useEffect(() => {
+    if (!edition) return;
+    const timer = window.setTimeout(
+      () => document.getElementById(`porte-${edition.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      60,
+    );
+    return () => window.clearTimeout(timer);
+  }, [edition]);
 
   function save(id: string, changes: PorteChanges) {
     onUpdate(id, changes);
-    setEditingId(null);
     // Une porte qui sort des filtres disparaîtrait : on les lève pour la garder visible.
     if (resultat !== "all" && changes.resultat !== resultat) setResultat("all");
     if (rueFilter && rueKey(changes.rue) !== rueFilter.key) onClearRue();
@@ -221,9 +264,13 @@ export default function HistoriquePanel({
             </h3>
             <ul className="mt-1 space-y-2">
               {day.portes.map((porte) =>
-                editingId === porte.id ? (
-                  <li key={porte.id} className="rounded-2xl border-2 border-primary/50 bg-white px-4 py-4">
-                    <PorteEditForm porte={porte} onSave={(changes) => save(porte.id, changes)} onCancel={() => setEditingId(null)} />
+                edition?.id === porte.id ? (
+                  <li
+                    key={`${porte.id}-${edition.cle}`}
+                    id={`porte-${porte.id}`}
+                    className="scroll-mt-24 rounded-2xl border-2 border-primary/50 bg-white px-4 py-4"
+                  >
+                    <PorteEditForm porte={porte} edition={edition} onSave={(changes) => save(porte.id, changes)} onCancel={onCancelEdit} />
                   </li>
                 ) : (
                   <li key={porte.id} className="flex items-start gap-3 rounded-2xl border border-black/10 bg-white px-4 py-3">
@@ -244,7 +291,7 @@ export default function HistoriquePanel({
                       <div className={`flex shrink-0 gap-1 ${isPending(porte) ? "invisible" : ""}`}>
                         <button
                           type="button"
-                          onClick={() => setEditingId(porte.id)}
+                          onClick={() => onEdit(porte)}
                           aria-label={`Modifier la porte ${adresseLabel(porte)}`}
                           title="Modifier"
                           className="flex h-9 w-9 items-center justify-center rounded-full text-black/40 transition-colors hover:bg-primary/10 hover:text-primary-dark"

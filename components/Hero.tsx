@@ -109,6 +109,9 @@ export default function Hero() {
           </h1>
           <p className="mt-4 text-xl font-semibold text-white/80 sm:text-2xl">
             dans la rénovation énergétique
+            <span className="mt-1 block text-lg font-medium text-white/65 sm:text-xl">
+              pour les professionnels et les particuliers
+            </span>
           </p>
 
           <p className="mt-6 max-w-xl text-base text-white/65 sm:text-lg">

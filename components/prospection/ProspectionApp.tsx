@@ -27,6 +27,8 @@ import {
 import type { PorteDraft } from "@/lib/prospection-db";
 import { createClient } from "@/lib/supabase/client";
 import HistoriquePanel from "./HistoriquePanel";
+import type { EditionPorte } from "./HistoriquePanel";
+import PorteExistanteDialog from "./PorteExistanteDialog";
 import PorteForm, { EMPTY_DRAFT } from "./PorteForm";
 import type { PorteDraftState } from "./PorteForm";
 import RelancesPanel from "./RelancesPanel";
@@ -91,7 +93,10 @@ export default function ProspectionApp({
   const [editingObjectif, setEditingObjectif] = useState(false);
   const [objectifDraft, setObjectifDraft] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
-  const formAnchor = useRef<HTMLDivElement>(null);
+  // Adresse déjà enregistrée au moment d'enregistrer : fenêtre « porte existante ».
+  const [doublon, setDoublon] = useState<Porte | null>(null);
+  // Porte ouverte en modification dans l'historique.
+  const [edition, setEdition] = useState<EditionPorte | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -126,6 +131,7 @@ export default function ProspectionApp({
     setLoaded(false);
     setData(emptyData());
     setRueFilter(null);
+    setEdition(null);
     setTab(id === userId ? "saisir" : "relances");
     const url = id === userId ? "/prospection" : `/prospection?membre=${id}`;
     window.history.replaceState(null, "", url);
@@ -146,8 +152,6 @@ export default function ProspectionApp({
   const activeRue = statsByRue.find((s) => s.key === rueFilter) ?? null;
   // Sur ordinateur, la saisie est toujours à gauche : l'onglet « Saisir » y affiche les relances.
   const panelTab: Exclude<Tab, "saisir"> = tab === "saisir" ? "relances" : tab;
-  // Une adresse (rue + numéro) n'est enregistrée qu'une fois : une nouvelle saisie la met à jour.
-  const existante = readOnly ? null : findPorteAdresse(data.portes, draft.rue, draft.numero);
 
   function addPorte(porteDraft: PorteDraft, message: string) {
     // Affichage immédiat, puis remplacement par la version enregistrée.
@@ -161,47 +165,63 @@ export default function ProspectionApp({
     setNotice({ kind: "ok", text: message });
   }
 
-  /** Nouveau passage à une adresse déjà enregistrée : on met à jour la porte au lieu d'en créer une autre. */
-  function majPorte(porte: Porte, changes: PassageChanges, message: string): boolean {
-    if (isPending(porte)) {
-      setNotice({ kind: "error", text: "Cette porte est encore en cours d'enregistrement. Réessayez dans un instant." });
-      return false;
-    }
-    updatePorte(porte.id, changes);
-    setNotice({ kind: "ok", text: message });
-    return true;
+  /** Une porte pas encore confirmée par la base ne peut pas être modifiée. */
+  function porteModifiable(porte: Porte): boolean {
+    if (!isPending(porte)) return true;
+    setNotice({ kind: "error", text: "Cette porte est encore en cours d'enregistrement. Réessayez dans un instant." });
+    return false;
+  }
+
+  /** Ouvre la fiche de modification d'une porte dans l'historique. */
+  function ouvrirEdition(porte: Porte, passage: boolean, saisie?: Pick<EditionPorte, "resultat" | "commentaire">) {
+    if (!porteModifiable(porte)) return;
+    setEdition({ id: porte.id, passage, ...saisie, cle: Date.now() });
+    setTab("historique");
   }
 
   function handleSubmit() {
     if (!draft.rue.trim()) return setFormError("Indiquez la rue ou le secteur.");
     if (!draft.resultat) return setFormError("Choisissez le résultat de la visite.");
     setFormError(null);
+    // Une adresse (rue + numéro) n'est enregistrée qu'une fois : on propose de modifier l'existante.
+    const existante = findPorteAdresse(data.portes, draft.rue, draft.numero);
+    if (existante) return setDoublon(existante);
     const adresse = adresseLabel({ rue: draft.rue.trim(), numero: draft.numero.trim() });
-    const changes = { createdAt: new Date().toISOString(), resultat: draft.resultat, commentaire: draft.commentaire.trim() };
-    if (existante) {
-      if (!majPorte(existante, changes, `Porte mise à jour : ${adresse}.`)) return;
-    } else {
-      addPorte({ ...changes, rue: draft.rue.trim(), numero: draft.numero.trim() }, `Porte enregistrée : ${adresse}.`);
-    }
+    addPorte(
+      {
+        createdAt: new Date().toISOString(),
+        rue: draft.rue.trim(),
+        numero: draft.numero.trim(),
+        resultat: draft.resultat,
+        commentaire: draft.commentaire.trim(),
+      },
+      `Porte enregistrée : ${adresse}.`,
+    );
     // On garde la rue et le numéro (porte suivante = ±2), on repart de zéro pour le reste.
     setDraft((current) => ({ ...current, resultat: null, commentaire: "" }));
   }
 
-  function nouveauPassage(porte: Porte) {
-    setDraft({ rue: porte.rue, numero: porte.numero, resultat: null, commentaire: "" });
-    setFormError(null);
-    setTab("saisir");
-    window.setTimeout(() => formAnchor.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  /** Fenêtre « porte existante » : on emmène la saisie en cours vers la fiche de la porte. */
+  function modifierDoublon() {
+    if (!doublon) return;
+    ouvrirEdition(doublon, true, { resultat: draft.resultat ?? undefined, commentaire: draft.commentaire.trim() || undefined });
+    setDoublon(null);
+    setDraft((current) => ({ ...current, resultat: null, commentaire: "" }));
+  }
+
+  function enregistrerEdition(id: string, changes: PorteChanges) {
+    const passage = edition?.id === id && edition.passage;
+    updatePorte(id, passage ? { ...changes, createdAt: new Date().toISOString() } : changes);
+    setEdition(null);
+    setNotice({ kind: "ok", text: `Porte modifiée : ${adresseLabel(changes)}.` });
   }
 
   function rdvObtenu(porte: Porte) {
+    if (!porteModifiable(porte)) return;
     const commentaire = window.prompt(`RDV obtenu au ${adresseLabel(porte)}.\nDate du RDV ou commentaire (facultatif) :`, "");
     if (commentaire === null) return;
-    majPorte(
-      porte,
-      { createdAt: new Date().toISOString(), resultat: "rdv_obtenu", commentaire: commentaire.trim() },
-      `RDV obtenu enregistré : ${adresseLabel(porte)}.`,
-    );
+    updatePorte(porte.id, { createdAt: new Date().toISOString(), resultat: "rdv_obtenu", commentaire: commentaire.trim() });
+    setNotice({ kind: "ok", text: `RDV obtenu enregistré : ${adresseLabel(porte)}.` });
   }
 
   function deletePorte(id: string) {
@@ -210,7 +230,7 @@ export default function ProspectionApp({
     deletePorteDb(supabase, id).catch((error: unknown) => syncFailed("La suppression a échoué.", error));
   }
 
-  function updatePorte(id: string, changes: PorteChanges | PassageChanges) {
+  function updatePorte(id: string, changes: Partial<PorteChanges & PassageChanges>) {
     setData((current) => ({
       ...current,
       portes: current.portes.map((p) => (p.id === id ? { ...p, ...changes } : p)),
@@ -496,16 +516,17 @@ export default function ProspectionApp({
         </div>
       )}
 
+      {doublon && <PorteExistanteDialog porte={doublon} onModifier={modifierDoublon} onAnnuler={() => setDoublon(null)} />}
+
       <div className={`grid gap-6 ${readOnly ? "" : "lg:grid-cols-[24rem_minmax(0,1fr)] lg:items-start xl:grid-cols-[26rem_minmax(0,1fr)]"}`}>
         {!readOnly && (
-          <div ref={formAnchor} className={`scroll-mt-4 lg:sticky lg:top-4 ${tab === "saisir" ? "" : "hidden lg:block"}`}>
+          <div className={`lg:sticky lg:top-4 ${tab === "saisir" ? "" : "hidden lg:block"}`}>
             <PorteForm
               draft={draft}
               onChange={(changes) => setDraft((current) => ({ ...current, ...changes }))}
               onSubmit={handleSubmit}
               error={formError}
               rues={statsByRue.map((s) => s.rue)}
-              existante={existante}
             />
           </div>
         )}
@@ -546,7 +567,7 @@ export default function ProspectionApp({
                 Chargement…
               </p>
             ) : panelTab === "relances" ? (
-              <RelancesPanel relances={relances} readOnly={readOnly} onNouveauPassage={nouveauPassage} onRdvObtenu={rdvObtenu} />
+              <RelancesPanel relances={relances} readOnly={readOnly} onNouveauPassage={(porte) => ouvrirEdition(porte, true)} onRdvObtenu={rdvObtenu} />
             ) : panelTab === "rues" ? (
               <RuesPanel statsByRue={statsByRue} readOnly={readOnly} onVoirPortes={voirPortesRue} onRename={renameRue} />
             ) : (
@@ -555,7 +576,10 @@ export default function ProspectionApp({
                 rueFilter={activeRue ? { key: activeRue.key, label: activeRue.rue } : null}
                 onClearRue={() => setRueFilter(null)}
                 readOnly={readOnly}
-                onUpdate={updatePorte}
+                edition={edition}
+                onEdit={(porte) => ouvrirEdition(porte, false)}
+                onCancelEdit={() => setEdition(null)}
+                onUpdate={enregistrerEdition}
                 onDelete={deletePorte}
               />
             )}
