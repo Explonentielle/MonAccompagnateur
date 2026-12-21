@@ -39,7 +39,7 @@ export default function PorteForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-5 rounded-3xl border border-black/10 bg-white p-5 sm:p-6">
+    <form onSubmit={submit} noValidate className="space-y-5 rounded-3xl border border-black/10 bg-white p-4 sm:p-6">
       <h2 className="text-xl font-bold">Nouvelle porte</h2>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -108,11 +108,11 @@ export default function PorteForm({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onChange({ resultat: option.value })}
-                className={`flex min-h-[4rem] items-center justify-center gap-2 rounded-2xl border px-2 py-2.5 text-center text-[15px] font-semibold leading-tight transition-colors ${
+                className={`flex min-h-[4rem] items-center justify-start gap-1.5 rounded-2xl border px-2 py-2.5 text-left text-[13px] sm:gap-3 sm:px-4 sm:text-[15px] font-semibold leading-tight transition-colors ${
                   selected ? "border-primary bg-primary/10 ring-2 ring-primary" : "border-black/15 bg-white hover:bg-black/5"
                 }`}
               >
-                <span aria-hidden="true" className="shrink-0 text-xl leading-none">
+                <span aria-hidden="true" className="w-6 shrink-0 text-center text-xl leading-none sm:w-7">
                   {option.emoji}
                 </span>
                 {/* « Rendez-vous » ne doit pas être coupé au trait d'union sur téléphone. */}
