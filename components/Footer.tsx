@@ -86,8 +86,9 @@ export default function Footer({ config }: { config: SiteConfig }) {
       </div>
 
       <div className="border-t border-white/10">
-        {/* Copyright puis tous les liens en dessous, sur une ligne : plus de lien orphelin quand la place manque. */}
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2.5 px-6 py-5 text-xs text-white/40 md:items-start">
+        {/* Ordinateur : copyright à gauche, liens à droite. Tablette et téléphone : les liens passent sous le copyright,
+            pour qu'aucun lien ne se retrouve seul à la ligne. */}
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2.5 px-6 py-5 text-xs text-white/40 md:items-start lg:flex-row lg:items-center lg:justify-between">
           <span>
             &copy; {new Date().getFullYear()} {config.brandName}. Tous droits réservés.
           </span>
