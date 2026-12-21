@@ -16,6 +16,9 @@ export interface EtudeRecord {
   gaz: number;
   taux: Taux;
   envoyeeLe: string | null;
+  /** Accord du client pour être recontacté par Votre Accompagnateur (et lui seul), avec sa date. */
+  accordContact: boolean;
+  accordContactLe: string | null;
   createdAt: string;
 }
 
@@ -34,6 +37,8 @@ export function toEtudeRecord(row: Tables<"etudes">): EtudeRecord {
     gaz: Number(row.gaz_mensuel),
     taux: isTaux(taux) ? taux : TAUX_PAR_DEFAUT,
     envoyeeLe: row.envoyee_le,
+    accordContact: row.accord_contact,
+    accordContactLe: row.accord_contact_le,
     createdAt: row.created_at,
   };
 }

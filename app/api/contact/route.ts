@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     format,
     message,
     consent,
+    accordContact,
     invoice,
   } = await request.json();
 
@@ -75,6 +76,13 @@ export async function POST(request: Request) {
     ["Commune", String(commune)],
     ["Type de projet", String(projectType)],
     ["Créneau souhaité", String(timeSlot)],
+    // Preuve de l'accord (RGPD) : oui ou non, avec la date de la demande.
+    [
+      "Accord pour être recontacté",
+      accordContact === true
+        ? `Oui, le ${new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })} (Votre Accompagnateur uniquement)`
+        : "Non",
+    ],
   ];
   const details = message ? String(message) : "(pas de détail supplémentaire)";
 

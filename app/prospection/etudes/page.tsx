@@ -185,6 +185,14 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
                           {mine ? "Vous" : `Par ${auteurNom}`}
                         </span>
                       )}
+                      {etude.accordContact && (
+                        <span
+                          title="Le client accepte d'être recontacté par Votre Accompagnateur"
+                          className="rounded-full bg-primary/10 px-2.5 py-1 font-bold text-primary-dark"
+                        >
+                          ✓ Accord pour être recontacté
+                        </span>
+                      )}
                       <span className="text-black/50">Créée le {formatDateFr(etude.createdAt)}</span>
                     </div>
                   </Link>

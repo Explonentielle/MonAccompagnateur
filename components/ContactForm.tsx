@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FORMATS, MaisonIcon, VisioIcon } from "@/components/AccompagnementOffre";
 import type { FormatEtude } from "@/components/AccompagnementOffre";
+import { TEXTE_ACCORD_CONTACT } from "@/lib/accord-contact";
 
 type Status = "idle" | "sending" | "success" | "error";
 
@@ -35,7 +36,7 @@ export default function ContactForm({
 
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const { invoice, consent, ...data } = Object.fromEntries(formData.entries());
+    const { invoice, consent, accordContact, ...data } = Object.fromEntries(formData.entries());
 
     try {
       const invoiceFile = invoice instanceof File && invoice.size > 0 ? invoice : null;
@@ -57,6 +58,7 @@ export default function ContactForm({
         body: JSON.stringify({
           ...data,
           consent: consent === "on",
+          accordContact: accordContact === "on",
           invoice: invoicePayload,
         }),
       });
@@ -261,6 +263,18 @@ export default function ContactForm({
             politique de confidentialité
           </a>
           .
+        </span>
+      </label>
+
+      {/* Facultative et jamais pré-cochée : accord pour la prospection commerciale (RGPD). */}
+      <label className="flex items-start gap-2.5 text-sm text-secondary/70">
+        <input
+          type="checkbox"
+          name="accordContact"
+          className="mt-0.5 h-4 w-4 rounded border-black/20 text-primary focus:ring-primary/50"
+        />
+        <span>
+          {TEXTE_ACCORD_CONTACT} <span className="text-secondary/50">(facultatif)</span>
         </span>
       </label>
 

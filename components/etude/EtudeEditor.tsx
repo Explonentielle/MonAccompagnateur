@@ -9,6 +9,7 @@ import type { EtudeSaisie } from "@/components/etude/EtudeResultats";
 import { TAUX_PAR_DEFAUT, calculerEtude, formatEuros, parseMontant } from "@/lib/etude";
 import { formatAdresse, formatDateFr, montantToInput } from "@/lib/etude-record";
 import type { EtudeRecord } from "@/lib/etude-record";
+import { TEXTE_ACCORD_CONTACT_PRO } from "@/lib/accord-contact";
 import { createClient } from "@/lib/supabase/client";
 
 interface Fiche {
@@ -56,6 +57,10 @@ export default function EtudeEditor({
     taux: initial?.taux ?? TAUX_PAR_DEFAUT,
   });
   const [envoyeeLe, setEnvoyeeLe] = useState(initial?.envoyeeLe ?? null);
+  // Accord du client pour être recontacté (RGPD) : date du jour où la case est cochée, effacée si décochée.
+  const [accordContactLe, setAccordContactLe] = useState<string | null>(
+    initial?.accordContact ? (initial.accordContactLe ?? initial.createdAt) : null,
+  );
   const [dirty, setDirty] = useState(initial === null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -88,6 +93,8 @@ export default function EtudeEditor({
       client_commune: fiche.commune.trim() || null,
       client_adresse: fiche.adresse.trim() || null,
       client_code_postal: fiche.codePostal.trim() || null,
+      accord_contact: accordContactLe !== null,
+      accord_contact_le: accordContactLe,
       elec_mensuel: elec,
       gaz_mensuel: gaz,
       taux: saisie.taux,
@@ -246,6 +253,26 @@ export default function EtudeEditor({
             {field("codePostal", "Code postal", { autoComplete: "off", inputMode: "numeric", maxLength: 10 })}
             {field("commune", "Commune", { autoComplete: "off" })}
           </div>
+          <label className="mt-4 flex items-start gap-3 rounded-2xl bg-black/[0.03] px-4 py-3 text-sm">
+            <input
+              type="checkbox"
+              checked={accordContactLe !== null}
+              disabled={readOnly}
+              onChange={(event) => {
+                setAccordContactLe(event.target.checked ? new Date().toISOString() : null);
+                setDirty(true);
+              }}
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-black/20 accent-primary"
+            />
+            <span>
+              {TEXTE_ACCORD_CONTACT_PRO}{" "}
+              <span className="text-black/55">
+                {accordContactLe
+                  ? `Accord recueilli le ${formatDateFr(accordContactLe)}.`
+                  : "À cocher uniquement si le client a donné son accord."}
+              </span>
+            </span>
+          </label>
           <p className="mt-3 text-xs text-black/55">
             Informez le client que ses coordonnées et ses montants sont enregistrés pour le suivi de son étude
             (voir la <Link href="/confidentialite" className="underline">politique de confidentialité</Link>).

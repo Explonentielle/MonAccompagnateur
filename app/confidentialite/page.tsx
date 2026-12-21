@@ -54,6 +54,15 @@ export default function ConfidentialitePage() {
             d&apos;en assurer le suivi. Base légale : mesures précontractuelles prises à votre demande.
           </p>
           <p>
+            <strong>Accord pour être recontacté.</strong> Sur le formulaire de demande d&apos;étude, ou oralement lors
+            d&apos;un rendez-vous, vous pouvez accepter que {defaultConfig.brandName}, et lui seul, vous recontacte par
+            téléphone ou par email pour vous présenter ses offres en rénovation énergétique. Cet accord est facultatif :
+            le refuser ne change rien au traitement de votre demande ni à votre étude. Nous enregistrons votre choix et
+            sa date. Vos coordonnées ne sont transmises à aucun partenaire ni tiers à cette fin. Base légale : votre
+            consentement, que vous pouvez retirer à tout moment en nous écrivant ou en le signalant lors d&apos;un
+            appel.
+          </p>
+          <p>
             <strong>Prospection.</strong> Lors de leurs tournées, les accompagnateurs notent l&apos;adresse visitée
             (rue et numéro), le résultat de la visite et, le cas échéant, un commentaire (par exemple un rendez-vous
             convenu), afin d&apos;organiser leur activité. Base légale : intérêt légitime de {defaultConfig.brandName}{" "}
@@ -74,6 +83,10 @@ export default function ConfidentialitePage() {
           <ul className="list-disc space-y-2 pl-5">
             <li>Demandes de contact et études : 3 ans à compter de notre dernier échange.</li>
             <li>Notes de prospection : 3 ans au plus après leur saisie.</li>
+            <li>
+              Accord pour être recontacté : 3 ans à compter de notre dernier échange, ou jusqu&apos;au retrait de
+              votre accord.
+            </li>
             <li>Comptes de l&apos;espace pro : pendant la durée de la collaboration, puis supprimés.</li>
             <li>Candidatures non retenues : 2 ans au plus, sauf demande de suppression anticipée.</li>
           </ul>

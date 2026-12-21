@@ -11,6 +11,8 @@ export type Database = {
     Tables: {
       etudes: {
         Row: {
+          accord_contact: boolean;
+          accord_contact_le: string | null;
           client_adresse: string | null;
           client_code_postal: string | null;
           client_commune: string | null;
@@ -27,6 +29,8 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          accord_contact?: boolean;
+          accord_contact_le?: string | null;
           client_adresse?: string | null;
           client_code_postal?: string | null;
           client_commune?: string | null;
@@ -43,6 +47,8 @@ export type Database = {
           user_id?: string;
         };
         Update: {
+          accord_contact?: boolean;
+          accord_contact_le?: string | null;
           client_adresse?: string | null;
           client_code_postal?: string | null;
           client_commune?: string | null;
