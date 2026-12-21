@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Équipe — Espace pro",
+  title: "Équipe | Espace pro",
   robots: { index: false, follow: false },
 };
 

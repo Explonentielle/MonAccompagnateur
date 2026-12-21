@@ -7,7 +7,7 @@ import { displayName, requireProfile } from "@/lib/espace-pro";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Études — Espace pro",
+  title: "Études | Espace pro",
   robots: { index: false, follow: false },
 };
 

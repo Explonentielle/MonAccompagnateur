@@ -65,7 +65,7 @@ export default function PorteForm({
 
         <div>
           <label htmlFor="numero" className="text-sm font-bold">
-            Numéro
+            Numéro de porte
           </label>
           <div className="mt-2 flex gap-2">
             <button
@@ -100,7 +100,7 @@ export default function PorteForm({
       <fieldset>
         <legend className="text-sm font-bold">Résultat de la visite</legend>
         <div className="mt-2 grid grid-cols-2 gap-2.5">
-          {RESULTATS.map((option, index) => {
+          {RESULTATS.map((option) => {
             const selected = draft.resultat === option.value;
             return (
               <button
@@ -109,16 +109,18 @@ export default function PorteForm({
                 aria-pressed={selected}
                 onClick={() => onChange({ resultat: option.value })}
                 className={`flex min-h-[4rem] items-center justify-center gap-2 rounded-2xl border px-2 py-2.5 text-center text-[15px] font-semibold leading-tight transition-colors ${
-                  index === RESULTATS.length - 1 ? "col-span-2" : ""
-                } ${
                   selected ? "border-primary bg-primary/10 ring-2 ring-primary" : "border-black/15 bg-white hover:bg-black/5"
                 }`}
               >
                 <span aria-hidden="true" className="shrink-0 text-xl leading-none">
                   {option.emoji}
                 </span>
-                {/* Espaces insécables autour du tiret : « Vu — échange / rapide » sur 2 lignes, pas 3. */}
-                <span>{option.label.replace(" — ", " — ")}</span>
+                {/* « Rendez-vous » ne doit pas être coupé au trait d'union sur téléphone. */}
+                <span>
+                  {option.label
+                    .split(/(Rendez-vous)/)
+                    .map((part, i) => (part === "Rendez-vous" ? <span key={i} className="whitespace-nowrap">{part}</span> : part))}
+                </span>
               </button>
             );
           })}

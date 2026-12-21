@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Mot de passe oublié — Espace pro",
+  title: "Mot de passe oublié | Espace pro",
   robots: { index: false, follow: false },
 };
 

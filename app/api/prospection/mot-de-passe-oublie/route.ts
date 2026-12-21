@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     if ("url" in link) {
       await sendMail({
         to: email,
-        subject: "Choisir un nouveau mot de passe — Espace pro Votre Accompagnateur",
+        subject: "Choisir un nouveau mot de passe | Espace pro Votre Accompagnateur",
         html: simpleMailHtml({
           title: "Nouveau mot de passe",
           paragraphs: ["Vous avez demandé à changer le mot de passe de votre espace pro Votre Accompagnateur."],

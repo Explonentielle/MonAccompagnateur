@@ -3,7 +3,7 @@ import PasswordForm from "@/components/prospection/PasswordForm";
 import { requireProfile } from "@/lib/espace-pro";
 
 export const metadata: Metadata = {
-  title: "Choisir un mot de passe — Espace pro",
+  title: "Choisir un mot de passe | Espace pro",
   robots: { index: false, follow: false },
 };
 

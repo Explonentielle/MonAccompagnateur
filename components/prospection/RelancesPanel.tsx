@@ -25,7 +25,7 @@ export default function RelancesPanel({
   if (total === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-black/15 px-4 py-10 text-center text-sm text-black/55">
-        Rien à relancer pour l&apos;instant. Les RDV proposés, discussions et absents apparaîtront ici.
+        Rien à relancer pour l&apos;instant. Les RDV proposés, études et absents apparaîtront ici.
       </p>
     );
   }

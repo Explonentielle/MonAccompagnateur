@@ -105,7 +105,7 @@ export async function POST(request: Request) {
     from: "Votre Accompagnateur <contact@votreaccompagnateur.fr>",
     to: CONTACT_EMAIL,
     replyTo: email,
-    subject: `Nouvelle demande d'étude${formatLabel ? ` (${formatLabel})` : ""} — ${name}`,
+    subject: `Nouvelle demande d'étude${formatLabel ? ` (${formatLabel})` : ""} : ${name}`,
     html,
     text,
     attachments,

@@ -4,7 +4,7 @@ import EspaceProNav from "@/components/prospection/EspaceProNav";
 import { displayName, requireProfile } from "@/lib/espace-pro";
 
 export const metadata: Metadata = {
-  title: "Nouvelle étude — Espace pro",
+  title: "Nouvelle étude | Espace pro",
   robots: { index: false, follow: false },
 };
 

@@ -7,7 +7,7 @@ import { defaultConfig } from "@/lib/site-config";
  * sont renseignées, pour ne pas casser le build/l'affichage tant que le
  * chatbot n'a pas été créé côté dashboard.
  *
- * data-primary-color = couleur de marque du site (lib/site-config.ts) — le
+ * data-primary-color = couleur de marque du site (lib/site-config.ts) : le
  * widget prend automatiquement la couleur primaire de MonAcompagnateur,
  * pas besoin de la régler séparément côté dashboard rag-sass.
  */

@@ -1,8 +1,8 @@
-# Votre Accompagnateur — base de connaissances complète
+# Votre Accompagnateur : base de connaissances complète
 
 > Document texte natif (Markdown) regroupant tout le contenu fourni en PDF
 > et en image. À utiliser à la place des 5 PDF d'origine si l'un d'eux est
-> rejeté par rag-sass ("scan/image sans texte extractible") — les PDF
+> rejeté par rag-sass ("scan/image sans texte extractible") : les PDF
 > imprimés/aplatis (export "impression") n'ont souvent pas de couche de
 > texte native, contrairement à ce fichier .md.
 
@@ -38,15 +38,15 @@ l'orientant vers des partenaires sélectionnés pour leur savoir-faire, leur
 matériel et leurs conditions commerciales.
 
 **Votre accompagnement en 5 étapes** :
-1. **Diagnostic et échange** — comprendre le logement, les habitudes de
+1. **Diagnostic et échange** : comprendre le logement, les habitudes de
    consommation, les besoins et les objectifs du propriétaire.
-2. **Étude de la solution** — identifier une solution cohérente :
+2. **Étude de la solution** : identifier une solution cohérente :
    puissance, équipement, stockage éventuel et organisation du projet.
-3. **Mise en relation** — proposer une offre issue de partenaires
+3. **Mise en relation** : proposer une offre issue de partenaires
    professionnels avec des tarifs compétitifs et du matériel de qualité.
-4. **Suivi du projet** — rester l'interlocuteur du propriétaire pour
+4. **Suivi du projet** : rester l'interlocuteur du propriétaire pour
    faciliter les échanges et accompagner les différentes étapes.
-5. **Installation** — le projet est réalisé par le partenaire installateur
+5. **Installation** : le projet est réalisé par le partenaire installateur
    selon les conditions prévues dans l'offre retenue.
 
 **Une approche différente** : l'objectif n'est pas simplement de proposer
@@ -66,7 +66,7 @@ matériel, cohérence technique et maîtrise du budget.
 **Nos partenaires de confiance** : SmartSun (photovoltaïque et stockage),
 Service Global Énergie (chauffage et climatisation).
 
-**Contact** : Votre Accompagnateur — 06 65 61 33 69 — Bordeaux et ses
+**Contact** : Votre Accompagnateur, 06 65 61 33 69, Bordeaux et ses
 alentours.
 
 ## 3. Nos solutions
@@ -122,24 +122,24 @@ propriétaire à comprendre ses chiffres.
 - Un circuit court pour limiter la multiplication des intermédiaires.
 
 **Parcours client (méthode en 6 étapes)** :
-1. **Comprendre** — analyse des factures, du logement, des équipements et
+1. **Comprendre** : analyse des factures, du logement, des équipements et
    des habitudes de consommation.
-2. **Projeter** — estimation de l'évolution des dépenses sur plusieurs
+2. **Projeter** : estimation de l'évolution des dépenses sur plusieurs
    années à partir d'hypothèses clairement affichées.
-3. **Étudier** — étude de consommation, dimensionnement et étude de
+3. **Étudier** : étude de consommation, dimensionnement et étude de
    rentabilité.
-4. **Comparer** — comparer la poursuite des dépenses avec un scénario
+4. **Comparer** : comparer la poursuite des dépenses avec un scénario
    d'investissement adapté au logement.
-5. **Accompagner** — présentation de la solution, réponses aux questions
+5. **Accompagner** : présentation de la solution, réponses aux questions
    et constitution du dossier.
-6. **Transmettre** — transmission directe au partenaire RGE pour la partie
+6. **Transmettre** : transmission directe au partenaire RGE pour la partie
    technique, administrative et l'installation.
 
 **Partenaires et positionnement** : Votre Accompagnateur est présenté
 comme l'interlocuteur commercial et conseil. La réalisation des travaux
 est confiée à des partenaires spécialisés et qualifiés pour les
 prestations concernées. Wording important : bien distinguer Votre
-Accompagnateur de l'entreprise qui réalise les travaux — ne pas laisser
+Accompagnateur de l'entreprise qui réalise les travaux : ne pas laisser
 entendre que Votre Accompagnateur est lui-même l'installateur RGE.
 
 **Ton et identité visuelle** : univers graphique noir / blanc / vert. Ton
@@ -181,10 +181,10 @@ Accompagnateur développe sa présence commerciale sur le terrain, valorise
 son expertise auprès des particuliers et crée de nouvelles opportunités de
 développement.
 
-Contact pour devenir partenaire : willy.votreaccompagnateur@gmail.com — 06
+Contact pour devenir partenaire : willy.votreaccompagnateur@gmail.com, 06
 65 61 33 69.
 
-## 6. Flyer public — étude énergétique gratuite
+## 6. Flyer public : étude énergétique gratuite
 
 **Accroche** : « Et si vous repreniez le contrôle de vos factures
 d'énergie ? »
@@ -216,7 +216,7 @@ Accompagnement personnalisé · Résultats concrets.
 
 Smart Sales forme des commerciaux/prospecteurs terrain pour le groupe
 Votre Accompagnateur et ses partenaires. Ce n'est pas un service destiné
-aux particuliers cherchant une étude énergétique — c'est une activité de
+aux particuliers cherchant une étude énergétique : c'est une activité de
 formation interne au groupe (page dédiée du site : /smart-sales).
 
 ## 8. Coordonnées et informations à jour
@@ -226,8 +226,8 @@ formation interne au groupe (page dédiée du site : /smart-sales).
 - Téléphone : 06 65 61 33 69
 - Email : willy.votreaccompagnateur@gmail.com
 - **Zone d'intervention actuelle : Bordeaux et ses alentours.** (Un ancien
-  flyer mentionne « Blanquefort et alentours » — information dépassée, ne
+  flyer mentionne « Blanquefort et alentours », information dépassée, ne
   pas l'utiliser comme zone actuelle.)
-- Site web : pages disponibles — accueil (/), partenaires (/partenaires),
+- Site web : pages disponibles : accueil (/), partenaires (/partenaires),
   contact (/contact), smart-sales (/smart-sales), mentions légales
   (/mentions-legales), confidentialité (/confidentialite).

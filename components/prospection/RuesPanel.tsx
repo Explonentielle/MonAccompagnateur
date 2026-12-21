@@ -105,7 +105,7 @@ export default function RuesPanel({
               Absents <strong className="text-black/80">{rue.absents}</strong>
             </span>
             <span>
-              Discussions <strong className="text-black/80">{rue.discussions}</strong>
+              Études <strong className="text-black/80">{rue.etudes}</strong>
             </span>
             <span>
               RDV obtenus <strong className="text-black/80">{rue.rdvObtenus}</strong>

@@ -174,7 +174,8 @@ export default function HistoriquePanel({
           aria-label="Rechercher dans l'historique"
           className={`${inputClass} py-2.5`}
         />
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {/* Mobile : une ligne qui défile sans barre visible. Tablette et ordinateur : les filtres passent à la ligne. */}
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
           <button type="button" onClick={() => setResultat("all")} className={chipClass(resultat === "all")}>
             Tous
           </button>
@@ -183,10 +184,11 @@ export default function HistoriquePanel({
               key={option.value}
               type="button"
               onClick={() => setResultat(option.value)}
+              title={option.label}
               className={chipClass(resultat === option.value)}
             >
               <span aria-hidden="true">{option.emoji} </span>
-              {option.label}
+              {option.court}
             </button>
           ))}
         </div>

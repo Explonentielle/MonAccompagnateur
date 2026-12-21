@@ -4,15 +4,25 @@
  * ne sert plus qu'à récupérer les portes saisies avant la mise en ligne.
  */
 
-export type Resultat = "absent" | "vu_rapide" | "discussion" | "rdv_propose" | "rdv_obtenu";
+export type Resultat = "absent" | "vu_rapide" | "etude" | "rdv_propose" | "etude_envoyee" | "rdv_obtenu";
 
-export const RESULTATS: { value: Resultat; label: string; emoji: string }[] = [
-  { value: "absent", label: "Absent", emoji: "🚪" },
-  { value: "vu_rapide", label: "Vu — échange rapide", emoji: "👋" },
-  { value: "discussion", label: "Vraie discussion", emoji: "💬" },
-  { value: "rdv_propose", label: "RDV proposé", emoji: "📋" },
-  { value: "rdv_obtenu", label: "RDV obtenu", emoji: "📅" },
+/** Ordre de la grille de saisie (2 colonnes), tel que demandé par le client. `court` sert aux filtres. */
+export const RESULTATS: { value: Resultat; label: string; court: string; emoji: string }[] = [
+  { value: "absent", label: "Absent", court: "Absent", emoji: "🚪" },
+  { value: "vu_rapide", label: "Vu, échange rapide", court: "Vu", emoji: "👋" },
+  { value: "etude", label: "Étude de consommation", court: "Étude", emoji: "📊" },
+  { value: "rdv_propose", label: "Rendez-vous proposé", court: "RDV proposé", emoji: "📋" },
+  { value: "etude_envoyee", label: "Étude de consommation envoyée", court: "Étude envoyée", emoji: "📨" },
+  { value: "rdv_obtenu", label: "Rendez-vous obtenu", court: "RDV obtenu", emoji: "📅" },
 ];
+
+/** Anciens libellés ou valeurs encore acceptés à l'import CSV (clés passées par normalize). */
+const RESULTATS_ANCIENS: Record<string, Resultat> = {
+  discussion: "etude",
+  vraiediscussion: "etude",
+  rdvpropose: "rdv_propose",
+  rdvobtenu: "rdv_obtenu",
+};
 
 export interface Porte {
   id: string;
@@ -57,8 +67,8 @@ export function porteSignature(porte: Pick<Porte, "createdAt" | "rue" | "numero"
 /* ------------------------------ Statistiques ------------------------------ */
 
 /**
- * Un résultat est une étape de l'entonnoir : un RDV obtenu compte aussi comme
- * RDV proposé, discussion et personne vue. Seul « Absent » n'est pas une personne vue.
+ * Un RDV obtenu compte aussi comme RDV proposé ; une étude envoyée compte aussi comme étude.
+ * Seul « Absent » n'est pas une personne vue.
  */
 export function computeStats(portes: Porte[]) {
   const count = (...results: Resultat[]) => portes.filter((p) => results.includes(p.resultat)).length;
@@ -72,7 +82,7 @@ export function computeStats(portes: Porte[]) {
     total,
     vues,
     absents,
-    discussions: count("discussion", "rdv_propose", "rdv_obtenu"),
+    etudes: count("etude", "etude_envoyee"),
     rdvProposes: count("rdv_propose", "rdv_obtenu"),
     rdvObtenus,
     tauxContact: percent(vues),
@@ -114,7 +124,8 @@ export function computeStatsByRue(portes: Porte[]): RueStats[] {
 /** Résultats qui appellent un nouveau passage, du plus prioritaire au moins prioritaire. */
 export const RELANCE_TYPES: { resultat: Resultat; titre: string; aide: string }[] = [
   { resultat: "rdv_propose", titre: "RDV à confirmer", aide: "Un RDV a été proposé : rappeler ou repasser pour le fixer." },
-  { resultat: "discussion", titre: "À recontacter", aide: "Vraie discussion sans RDV : une deuxième visite peut aboutir." },
+  { resultat: "etude_envoyee", titre: "Étude envoyée, à rappeler", aide: "L'étude a été envoyée : rappeler pour en parler et proposer un RDV." },
+  { resultat: "etude", titre: "Étude à finaliser", aide: "Étude de consommation commencée : repasser ou rappeler pour l'envoyer." },
   { resultat: "absent", titre: "À repasser", aide: "Personne n'a ouvert : repasser à un autre moment de la journée." },
 ];
 
@@ -131,7 +142,7 @@ function adresseKey(porte: Porte): string {
 
 /**
  * Portes à relancer : pour chaque adresse, le dernier passage s'il s'agit d'un RDV proposé,
- * d'une discussion ou d'un absent. Une adresse sort de la liste dès qu'un nouveau passage
+ * d'une étude ou d'un absent. Une adresse sort de la liste dès qu'un nouveau passage
  * donne un autre résultat (RDV obtenu, échange rapide…).
  */
 export function computeRelances(portes: Porte[]): Map<Resultat, Relance[]> {
@@ -377,7 +388,9 @@ export function csvToPortes(text: string): CsvImportResult {
 
   for (const row of rows.slice(1)) {
     const resultRaw = normalize(cell(row, resultCol));
-    const resultat = RESULTATS.find((r) => normalize(r.label) === resultRaw || normalize(r.value) === resultRaw)?.value;
+    const resultat =
+      RESULTATS.find((r) => normalize(r.label) === resultRaw || normalize(r.value) === resultRaw)?.value ??
+      RESULTATS_ANCIENS[resultRaw];
     const rue = unprotectCell(cell(row, rueCol));
     if (!resultat || !rue) {
       skipped++;

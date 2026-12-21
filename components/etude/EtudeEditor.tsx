@@ -133,7 +133,7 @@ export default function EtudeEditor({
   const handleShare = () =>
     run(async () => {
       const text = [
-        `Étude de consommation${fiche.nom.trim() ? ` — ${fiche.nom.trim()}` : ""}`,
+        `Étude de consommation${fiche.nom.trim() ? ` : ${fiche.nom.trim()}` : ""}`,
         `Aujourd'hui : ${formatEuros(etude.aujourdhui.mensuel)} / mois (${formatEuros(etude.aujourdhui.annuel)} par an)`,
         `Dans 5 ans : ${formatEuros(etude.dans5.mensuel)} / mois (${formatEuros(etude.dans5.annuel)} par an)`,
         `Dans 10 ans : ${formatEuros(etude.dans10.mensuel)} / mois (${formatEuros(etude.dans10.annuel)} par an)`,
