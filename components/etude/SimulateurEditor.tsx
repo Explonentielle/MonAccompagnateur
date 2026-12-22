@@ -1,0 +1,296 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import EtudeTypeTabs from "@/components/etude/EtudeTypeTabs";
+import FicheClient, { EMAIL_PATTERN, ficheDepuis, ficheVersLigne } from "@/components/etude/FicheClient";
+import type { Fiche } from "@/components/etude/FicheClient";
+import PacForm from "@/components/etude/PacForm";
+import PvForm from "@/components/etude/PvForm";
+import SimulateurImpression from "@/components/etude/SimulateurImpression";
+import { formatAdresse, formatDateFr } from "@/lib/etude-record";
+import type { EtudeRecord } from "@/lib/etude-record";
+import { calculerPac } from "@/lib/simulateurs/pac";
+import { calculerPv } from "@/lib/simulateurs/pv";
+import {
+  analyserPac,
+  analyserPv,
+  resumerPac,
+  resumerPv,
+  saisiePacDepuis,
+  saisiePvDepuis,
+} from "@/lib/simulateurs/saisie";
+import type { ResumeEtude, SaisiePac, SaisiePv, TypeSimulateur } from "@/lib/simulateurs/saisie";
+import type { Json } from "@/lib/supabase/database.types";
+import { createClient } from "@/lib/supabase/client";
+
+type Notice = { kind: "ok" | "error"; text: string };
+
+const buttonClass =
+  "rounded-xl border border-black/15 bg-white px-4 py-3 text-sm font-bold transition-colors hover:bg-black/5 disabled:opacity-50";
+
+/** Texte du partage (SMS, messagerie) à partir du résumé de l'étude. */
+function texteResume(resume: ResumeEtude, client: string): string {
+  return [
+    `${resume.titre}${client ? ` : ${client}` : ""}`,
+    ...resume.sections.flatMap((section) => section.lignes.map(([label, valeur]) => `${label} : ${valeur}`)),
+    ...resume.cles.map(([label, valeur]) => `${label} : ${valeur}`),
+    resume.limite,
+  ].join("\n");
+}
+
+/** Étude photovoltaïque ou pompe à chaleur : fiche client, simulateur, enregistrement, PDF, partage, email. */
+export default function SimulateurEditor({
+  type,
+  initial,
+  accompagnateur,
+  readOnly = false,
+}: {
+  type: TypeSimulateur;
+  initial: EtudeRecord | null;
+  accompagnateur: string;
+  readOnly?: boolean;
+}) {
+  const router = useRouter();
+  const [supabase] = useState(createClient);
+  const [id, setId] = useState(initial?.id ?? null);
+  const [fiche, setFiche] = useState<Fiche>(() => ficheDepuis(initial));
+  const [saisiePv, setSaisiePv] = useState<SaisiePv>(() => saisiePvDepuis(initial?.donnees));
+  const [saisiePac, setSaisiePac] = useState<SaisiePac>(() => saisiePacDepuis(initial?.donnees));
+  const [envoyeeLe, setEnvoyeeLe] = useState(initial?.envoyeeLe ?? null);
+  const [dirty, setDirty] = useState(initial === null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  // Recalcul immédiat à chaque changement.
+  const analysePv = analyserPv(saisiePv);
+  const resultatPv = type === "pv" && analysePv.entree ? calculerPv(analysePv.entree) : null;
+  const analysePac = analyserPac(saisiePac);
+  const resultatPac = type === "pac" && analysePac.entree ? calculerPac(analysePac.entree) : null;
+  const resume = type === "pv" ? resumerPv(saisiePv, resultatPv) : resumerPac(saisiePac, resultatPac, analysePac.ecs);
+  const erreursSaisie = Object.keys(type === "pv" ? analysePv.erreurs : analysePac.erreurs).length > 0 || (type === "pac" && analysePac.ecs === "partiel");
+
+  const date = formatDateFr(initial?.createdAt ?? new Date().toISOString());
+  const email = fiche.email.trim();
+
+  function updateFiche(changes: Partial<Fiche>) {
+    setFiche((current) => ({ ...current, ...changes }));
+    setDirty(true);
+  }
+
+  /** Enregistre l'étude ; renvoie son identifiant, ou null en cas d'échec. */
+  async function save(): Promise<string | null> {
+    if (email && !EMAIL_PATTERN.test(email)) {
+      setNotice({ kind: "error", text: "L'email du client n'est pas valide." });
+      return null;
+    }
+    if (erreursSaisie) {
+      setNotice({ kind: "error", text: "Corrigez les champs signalés avant d'enregistrer." });
+      return null;
+    }
+    const donnees = (type === "pv" ? saisiePv : saisiePac) as unknown as Json;
+    const resultats = ((type === "pv" ? resultatPv : resultatPac) ?? {}) as unknown as Json;
+    const row = { ...ficheVersLigne(fiche), type, donnees, resultats, updated_at: new Date().toISOString() };
+    const result = id
+      ? await supabase.from("etudes").update(row).eq("id", id).select("id").single()
+      : await supabase.from("etudes").insert(row).select("id").single();
+    if (result.error) {
+      console.error(result.error);
+      setNotice({ kind: "error", text: "L'enregistrement a échoué. Vérifiez votre connexion." });
+      return null;
+    }
+    setDirty(false);
+    if (!id) {
+      setId(result.data.id);
+      window.history.replaceState(null, "", `/prospection/etudes/${result.data.id}`);
+    }
+    return result.data.id;
+  }
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const handleSave = () =>
+    run(async () => {
+      if (await save()) setNotice({ kind: "ok", text: "Étude enregistrée." });
+    });
+
+  const handlePdf = () =>
+    run(async () => {
+      if (!readOnly && dirty && !(await save())) return;
+      window.print();
+    });
+
+  const handleShare = () =>
+    run(async () => {
+      const text = texteResume(resume, fiche.nom.trim());
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: resume.titre, text });
+        } else {
+          await navigator.clipboard.writeText(text);
+          setNotice({ kind: "ok", text: "Résumé copié : collez-le dans un SMS ou un message." });
+        }
+      } catch (error) {
+        // Partage annulé par l'utilisateur : rien à signaler.
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          setNotice({ kind: "error", text: "Partage impossible sur cet appareil." });
+        }
+      }
+    });
+
+  const handleSend = () =>
+    run(async () => {
+      if (!EMAIL_PATTERN.test(email)) {
+        setNotice({ kind: "error", text: "Indiquez l'email du client pour lui envoyer l'étude." });
+        return;
+      }
+      if (resume.cles.length === 0 && resume.sections.length < 2) {
+        setNotice({ kind: "error", text: "Complétez l'étude avant de l'envoyer." });
+        return;
+      }
+      const savedId = dirty || !id ? await save() : id;
+      if (!savedId) return;
+      const response = await fetch(`/api/prospection/etudes/${savedId}/envoyer`, { method: "POST" });
+      const body: { error?: string; envoyeeLe?: string } | null = await response.json().catch(() => null);
+      if (!response.ok || !body?.envoyeeLe) {
+        setNotice({ kind: "error", text: body?.error ?? "L'envoi a échoué. Réessayez plus tard." });
+        return;
+      }
+      setEnvoyeeLe(body.envoyeeLe);
+      setNotice({ kind: "ok", text: `Étude envoyée à ${email}.` });
+    });
+
+  const handleDelete = () =>
+    run(async () => {
+      if (!id || !window.confirm("Supprimer définitivement cette étude ?")) return;
+      const { error } = await supabase.from("etudes").delete().eq("id", id);
+      if (error) {
+        setNotice({ kind: "error", text: "La suppression a échoué." });
+        return;
+      }
+      router.push("/prospection/etudes");
+      router.refresh();
+    });
+
+  return (
+    <>
+      <div className="space-y-6 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/prospection/etudes" className="text-sm font-semibold text-primary-dark hover:underline">
+            ← Toutes les études
+          </Link>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="rounded-full bg-secondary/5 px-3 py-1 font-semibold text-secondary/80">
+              Par {accompagnateur}
+              {initial ? ` · ${date}` : ""}
+            </span>
+            {envoyeeLe && (
+              <span className="rounded-full bg-primary/10 px-3 py-1 font-semibold text-primary-dark">
+                Envoyée le {formatDateFr(envoyeeLe)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <EtudeTypeTabs actif={type} nouvelle={initial === null} />
+
+        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} />
+
+        {type === "pv" ? (
+          <PvForm
+            saisie={saisiePv}
+            onChange={(changes) => {
+              setSaisiePv((current) => ({ ...current, ...changes }));
+              setDirty(true);
+            }}
+            erreurs={analysePv.erreurs}
+            resultat={resultatPv}
+            readOnly={readOnly}
+            date={date}
+            accompagnateur={accompagnateur}
+          />
+        ) : (
+          <PacForm
+            saisie={saisiePac}
+            onChange={(changes) => {
+              setSaisiePac((current) => ({ ...current, ...changes }));
+              setDirty(true);
+            }}
+            erreurs={analysePac.erreurs}
+            ecs={analysePac.ecs}
+            resultat={resultatPac}
+            readOnly={readOnly}
+            date={date}
+            accompagnateur={accompagnateur}
+            client={fiche.nom.trim()}
+          />
+        )}
+
+        <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-3">
+            {!readOnly && (
+              <button type="button" onClick={() => void handleSave()} disabled={busy} className={buttonClass}>
+                Enregistrer l&apos;étude
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handlePdf()}
+              disabled={busy}
+              className="rounded-xl bg-primary-dark px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-primary disabled:opacity-50"
+            >
+              Générer le PDF
+            </button>
+            {!readOnly && (
+              <button type="button" onClick={() => void handleSend()} disabled={busy} className={buttonClass}>
+                Envoyer par e-mail
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void handleShare()} disabled={busy} className={buttonClass}>
+              Partager
+            </button>
+            {!readOnly && id && (
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                disabled={busy}
+                className="ml-auto rounded-xl px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+              >
+                Supprimer
+              </button>
+            )}
+          </div>
+          {notice && (
+            <p
+              role={notice.kind === "ok" ? "status" : "alert"}
+              className={`rounded-xl px-4 py-3 text-sm font-medium ${
+                notice.kind === "ok" ? "bg-primary/10 text-primary-dark" : "bg-red-50 text-red-700"
+              }`}
+            >
+              {notice.text}
+            </p>
+          )}
+          {readOnly && <p className="text-sm text-black/55">Étude d&apos;un autre accompagnateur : consultation seule.</p>}
+        </div>
+      </div>
+
+      <SimulateurImpression
+        resume={resume}
+        client={{ nom: fiche.nom.trim(), adresse: formatAdresse(fiche) }}
+        accompagnateur={accompagnateur}
+        date={date}
+      />
+    </>
+  );
+}

@@ -7,26 +7,15 @@ import EtudeImpression from "@/components/etude/EtudeImpression";
 import EtudeResultats from "@/components/etude/EtudeResultats";
 import type { EtudeSaisie } from "@/components/etude/EtudeResultats";
 import { TAUX_PAR_DEFAUT, calculerEtude, formatEuros, parseMontant } from "@/lib/etude";
+import EtudeTypeTabs from "@/components/etude/EtudeTypeTabs";
+import FicheClient, { EMAIL_PATTERN, ficheDepuis, ficheVersLigne } from "@/components/etude/FicheClient";
+import type { Fiche } from "@/components/etude/FicheClient";
 import { formatAdresse, formatDateFr, montantToInput } from "@/lib/etude-record";
 import type { EtudeRecord } from "@/lib/etude-record";
-import { TEXTE_ACCORD_CONTACT_PRO } from "@/lib/accord-contact";
 import { createClient } from "@/lib/supabase/client";
-
-interface Fiche {
-  nom: string;
-  email: string;
-  telephone: string;
-  adresse: string;
-  codePostal: string;
-  commune: string;
-}
 
 type Notice = { kind: "ok" | "error"; text: string };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const inputClass =
-  "mt-1 w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-base font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:bg-black/[0.03]";
 const buttonClass =
   "rounded-xl border border-black/15 bg-white px-4 py-3 text-sm font-bold transition-colors hover:bg-black/5 disabled:opacity-50";
 
@@ -43,24 +32,13 @@ export default function EtudeEditor({
   const router = useRouter();
   const [supabase] = useState(createClient);
   const [id, setId] = useState(initial?.id ?? null);
-  const [fiche, setFiche] = useState<Fiche>({
-    nom: initial?.clientNom ?? "",
-    email: initial?.clientEmail ?? "",
-    telephone: initial?.clientTelephone ?? "",
-    adresse: initial?.clientAdresse ?? "",
-    codePostal: initial?.clientCodePostal ?? "",
-    commune: initial?.clientCommune ?? "",
-  });
+  const [fiche, setFiche] = useState<Fiche>(() => ficheDepuis(initial));
   const [saisie, setSaisie] = useState<EtudeSaisie>({
     elec: montantToInput(initial?.elec ?? 0),
     gaz: montantToInput(initial?.gaz ?? 0),
     taux: initial?.taux ?? TAUX_PAR_DEFAUT,
   });
   const [envoyeeLe, setEnvoyeeLe] = useState(initial?.envoyeeLe ?? null);
-  // Accord du client pour être recontacté (RGPD) : date du jour où la case est cochée, effacée si décochée.
-  const [accordContactLe, setAccordContactLe] = useState<string | null>(
-    initial?.accordContact ? (initial.accordContactLe ?? initial.createdAt) : null,
-  );
   const [dirty, setDirty] = useState(initial === null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -87,14 +65,7 @@ export default function EtudeEditor({
       return null;
     }
     const row = {
-      client_nom: fiche.nom.trim(),
-      client_email: email || null,
-      client_telephone: fiche.telephone.trim() || null,
-      client_commune: fiche.commune.trim() || null,
-      client_adresse: fiche.adresse.trim() || null,
-      client_code_postal: fiche.codePostal.trim() || null,
-      accord_contact: accordContactLe !== null,
-      accord_contact_le: accordContactLe,
+      ...ficheVersLigne(fiche),
       elec_mensuel: elec,
       gaz_mensuel: gaz,
       taux: saisie.taux,
@@ -192,29 +163,6 @@ export default function EtudeEditor({
       router.refresh();
     });
 
-  const field = (
-    key: keyof Fiche,
-    label: string,
-    props: {
-      type?: string;
-      autoComplete?: string;
-      inputMode?: "tel" | "email" | "numeric";
-      maxLength?: number;
-      placeholder?: string;
-    },
-  ) => (
-    <label className="block min-w-0 text-sm font-bold">
-      {label}
-      <input
-        {...props}
-        value={fiche[key]}
-        onChange={(event) => updateFiche({ [key]: event.target.value })}
-        disabled={readOnly}
-        className={inputClass}
-      />
-    </label>
-  );
-
   return (
     <>
       <div className="space-y-6 print:hidden">
@@ -235,49 +183,9 @@ export default function EtudeEditor({
           </div>
         </div>
 
-        <section className="rounded-3xl border border-black/10 bg-white p-5 sm:p-6">
-          <h2 className="text-xl font-semibold">Fiche client</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="sm:col-span-2 lg:col-span-1">{field("nom", "Nom", { autoComplete: "off" })}</div>
-            {field("email", "Email", { type: "email", inputMode: "email", autoComplete: "off" })}
-            {field("telephone", "Téléphone", { type: "tel", inputMode: "tel", autoComplete: "off" })}
-          </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem] lg:grid-cols-[minmax(0,2fr)_8rem_minmax(0,1fr)]">
-            <div className="sm:col-span-2 lg:col-span-1">
-              {field("adresse", "Adresse (facultatif)", {
-                autoComplete: "off",
-                maxLength: 200,
-                placeholder: "Ex. : 12 rue des Lilas",
-              })}
-            </div>
-            {field("codePostal", "Code postal", { autoComplete: "off", inputMode: "numeric", maxLength: 10 })}
-            {field("commune", "Commune", { autoComplete: "off" })}
-          </div>
-          <label className="mt-4 flex items-start gap-3 rounded-2xl bg-black/[0.03] px-4 py-3 text-sm">
-            <input
-              type="checkbox"
-              checked={accordContactLe !== null}
-              disabled={readOnly}
-              onChange={(event) => {
-                setAccordContactLe(event.target.checked ? new Date().toISOString() : null);
-                setDirty(true);
-              }}
-              className="mt-0.5 h-5 w-5 shrink-0 rounded border-black/20 accent-primary"
-            />
-            <span>
-              {TEXTE_ACCORD_CONTACT_PRO}{" "}
-              <span className="text-black/55">
-                {accordContactLe
-                  ? `Accord recueilli le ${formatDateFr(accordContactLe)}.`
-                  : "À cocher uniquement si le client a donné son accord."}
-              </span>
-            </span>
-          </label>
-          <p className="mt-3 text-xs text-black/55">
-            Informez le client que ses coordonnées et ses montants sont enregistrés pour le suivi de son étude
-            (voir la <Link href="/confidentialite" className="underline">politique de confidentialité</Link>).
-          </p>
-        </section>
+        <EtudeTypeTabs actif="consommation" nouvelle={initial === null} />
+
+        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} />
 
         <EtudeResultats saisie={saisie} etude={etude} onChange={readOnly ? () => undefined : updateSaisie} idPrefix="etude">
           <div className="flex flex-wrap gap-2">

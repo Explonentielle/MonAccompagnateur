@@ -25,6 +25,9 @@ export type Database = {
           gaz_mensuel: number;
           id: string;
           taux: number;
+          type: string;
+          donnees: Json;
+          resultats: Json;
           updated_at: string;
           user_id: string;
         };
@@ -43,6 +46,9 @@ export type Database = {
           gaz_mensuel?: number;
           id?: string;
           taux?: number;
+          type?: string;
+          donnees?: Json;
+          resultats?: Json;
           updated_at?: string;
           user_id?: string;
         };
@@ -61,6 +67,9 @@ export type Database = {
           gaz_mensuel?: number;
           id?: string;
           taux?: number;
+          type?: string;
+          donnees?: Json;
+          resultats?: Json;
           updated_at?: string;
           user_id?: string;
         };

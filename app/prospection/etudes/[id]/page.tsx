@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import EtudeEditor from "@/components/etude/EtudeEditor";
+import SimulateurEditor from "@/components/etude/SimulateurEditor";
 import EspaceProNav from "@/components/prospection/EspaceProNav";
 import { toEtudeRecord } from "@/lib/etude-record";
 import { displayName, requireProfile } from "@/lib/espace-pro";
@@ -29,7 +30,11 @@ export default async function EtudePage({ params }: PageProps<"/prospection/etud
     <>
       <EspaceProNav profile={profile} current="etudes" />
       <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 print:p-0">
-        <EtudeEditor initial={etude} accompagnateur={auteur} readOnly={etude.userId !== profile.id} />
+        {etude.type === "consommation" ? (
+          <EtudeEditor initial={etude} accompagnateur={auteur} readOnly={etude.userId !== profile.id} />
+        ) : (
+          <SimulateurEditor type={etude.type} initial={etude} accompagnateur={auteur} readOnly={etude.userId !== profile.id} />
+        )}
       </section>
     </>
   );

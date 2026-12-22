@@ -1,11 +1,17 @@
-import type { Tables } from "@/lib/supabase/database.types";
+import type { Json, Tables } from "@/lib/supabase/database.types";
 import { TAUX_PAR_DEFAUT, isTaux } from "@/lib/etude";
 import type { Taux } from "@/lib/etude";
+import { isTypeEtude } from "@/lib/simulateurs/saisie";
+import type { TypeEtude } from "@/lib/simulateurs/saisie";
 
 /** Étude enregistrée, telle qu'utilisée par l'interface. */
 export interface EtudeRecord {
   id: string;
   userId: string;
+  /** consommation, pv (photovoltaïque) ou pac (pompe à chaleur). */
+  type: TypeEtude;
+  /** Saisies des simulateurs pv et pac (vide pour une étude de consommation). */
+  donnees: Json;
   clientNom: string;
   clientEmail: string;
   clientTelephone: string;
@@ -27,6 +33,8 @@ export function toEtudeRecord(row: Tables<"etudes">): EtudeRecord {
   return {
     id: row.id,
     userId: row.user_id,
+    type: isTypeEtude(row.type) ? row.type : "consommation",
+    donnees: row.donnees,
     clientNom: row.client_nom,
     clientEmail: row.client_email ?? "",
     clientTelephone: row.client_telephone ?? "",

@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import EspaceProNav from "@/components/prospection/EspaceProNav";
 import { calculerEtude, formatEuros } from "@/lib/etude";
+import type { ReactNode } from "react";
 import { formatAdresse, formatDateFr, toEtudeRecord } from "@/lib/etude-record";
+import type { EtudeRecord } from "@/lib/etude-record";
+import { TYPES_ETUDE, isTypeEtude, resumerDepuisDonnees } from "@/lib/simulateurs/saisie";
+import type { TypeEtude } from "@/lib/simulateurs/saisie";
 import { displayName, requireProfile } from "@/lib/espace-pro";
 import { createClient } from "@/lib/supabase/server";
 
@@ -18,6 +22,34 @@ function normalize(value: string): string {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+/** Ligne de chiffres clés d'une étude, selon son type. */
+function resumeCarte(etude: EtudeRecord): ReactNode {
+  if (etude.type === "consommation") {
+    const resultat = calculerEtude(etude.elec, etude.gaz, etude.taux);
+    return (
+      <>
+        {formatEuros(resultat.aujourdhui.mensuel)} / mois aujourd&apos;hui · <strong>{formatEuros(resultat.cumul10)}</strong> sur
+        10 ans ({etude.taux} %)
+      </>
+    );
+  }
+  const { resultat } = resumerDepuisDonnees(etude.type, etude.donnees);
+  if (!resultat) return <span className="text-black/55">Étude à compléter</span>;
+  const economie = "economieInitiale" in resultat ? resultat.economieInitiale : resultat.lignes[0].economie;
+  const gain = resultat.gainNet[20];
+  return (
+    <>
+      Économie {formatEuros(economie)} / an aujourd&apos;hui
+      {gain !== null && (
+        <>
+          {" "}
+          · gain net sur 20 ans <strong>{formatEuros(gain)}</strong>
+        </>
+      )}
+    </>
+  );
+}
+
 function chipClass(active: boolean): string {
   return `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
     active ? "border-primary-dark bg-primary-dark text-white" : "border-black/10 bg-white text-secondary/75 hover:border-primary/40"
@@ -30,6 +62,7 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const auteurParam = typeof params.auteur === "string" && UUID_PATTERN.test(params.auteur) ? params.auteur : null;
+  const typeActif = isTypeEtude(params.type) ? params.type : null;
 
   const supabase = await createClient();
   // Chacun voit ses études ; un administrateur voit celles de toute l'équipe (règles d'accès de la base).
@@ -54,15 +87,17 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
   const etudes = toutes.filter(
     (etude) =>
       (!auteurActif || etude.userId === auteurActif) &&
+      (!typeActif || etude.type === typeActif) &&
       (!needle ||
         normalize(`${etude.clientNom} ${etude.clientCommune} ${etude.clientAdresse} ${etude.clientCodePostal}`).includes(
           needle,
         )),
   );
 
-  const href = (auteur: string | null) => {
+  const href = (auteur: string | null, type: TypeEtude | null = typeActif) => {
     const search = new URLSearchParams();
     if (auteur) search.set("auteur", auteur);
+    if (type) search.set("type", type);
     if (q) search.set("q", q);
     const query = search.toString();
     return query ? `/prospection/etudes?${query}` : "/prospection/etudes";
@@ -74,11 +109,11 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
       <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold">Études de consommation</h1>
+            <h1 className="text-3xl font-extrabold">Études</h1>
             <p className="mt-1 text-black/60">
               {isAdmin
                 ? "Les études de toute l'équipe. Vous pouvez consulter celles des autres, seul leur auteur peut les modifier."
-                : "Vos études : projection des dépenses d'énergie du client sur 5 et 10 ans."}
+                : "Vos études : consommation, rentabilité photovoltaïque et rentabilité pompe à chaleur."}
             </p>
           </div>
           <Link
@@ -93,6 +128,7 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
           <div className="space-y-3">
             <form method="get" action="/prospection/etudes" className="flex gap-2">
               {auteurActif && <input type="hidden" name="auteur" value={auteurActif} />}
+              {typeActif && <input type="hidden" name="type" value={typeActif} />}
               <input
                 type="search"
                 name="q"
@@ -108,6 +144,18 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
                 Rechercher
               </button>
             </form>
+
+            <nav aria-label="Filtrer par type d'étude" className="flex flex-wrap gap-2">
+              <Link href={href(auteurActif, null)} className={chipClass(!typeActif)}>
+                Tous les types
+              </Link>
+              {TYPES_ETUDE.map((type) => (
+                <Link key={type.value} href={href(auteurActif, type.value)} className={chipClass(typeActif === type.value)}>
+                  {type.court}{" "}
+                  <span className="opacity-70">{toutes.filter((etude) => etude.type === type.value).length}</span>
+                </Link>
+              ))}
+            </nav>
 
             {isAdmin && auteurs.size > 1 && (
               <nav aria-label="Filtrer par accompagnateur" className="flex flex-wrap gap-2">
@@ -142,7 +190,6 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {etudes.map((etude) => {
-              const resultat = calculerEtude(etude.elec, etude.gaz, etude.taux);
               const adresse = formatAdresse({
                 adresse: etude.clientAdresse,
                 codePostal: etude.clientCodePostal,
@@ -171,11 +218,11 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
                         </span>
                       )}
                     </div>
-                    <p className="text-sm">
-                      {formatEuros(resultat.aujourdhui.mensuel)} / mois aujourd&apos;hui ·{" "}
-                      <strong>{formatEuros(resultat.cumul10)}</strong> sur 10 ans ({etude.taux} %)
-                    </p>
+                    <p className="text-sm">{resumeCarte(etude)}</p>
                     <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-black/5 pt-3 text-xs">
+                      <span className="rounded-full bg-secondary/5 px-2.5 py-1 font-bold text-secondary/75">
+                        {TYPES_ETUDE.find((type) => type.value === etude.type)?.court}
+                      </span>
                       {isAdmin && (
                         <span
                           className={`rounded-full px-2.5 py-1 font-bold ${

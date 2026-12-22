@@ -83,7 +83,7 @@ export default function EtudeResultats({
   const libelleAnnee = (annee: number) => (annee === 0 ? "Aujourd’hui" : `Dans ${annee} an${annee > 1 ? "s" : ""}`);
 
   return (
-    <div className="grid overflow-hidden rounded-[2rem] border border-black/[0.06] bg-[#f4f7f3] shadow-2xl shadow-black/10 lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="isolate grid overflow-hidden rounded-[2rem] shadow-2xl shadow-black/10 ring-1 ring-black/[0.06] lg:grid-cols-[20rem_minmax(0,1fr)]">
       {/* Saisie et cumuls */}
       <div className="relative flex flex-col gap-6 overflow-hidden bg-secondary p-6 text-white sm:p-7">
         <div aria-hidden="true" className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-primary/45 blur-[90px]" />
@@ -148,7 +148,7 @@ export default function EtudeResultats({
       </div>
 
       {/* Échéances et histogramme */}
-      <div className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
+      <div className="flex min-w-0 flex-col gap-5 bg-[#f4f7f3] p-4 sm:p-6">
         <div className="grid gap-3 sm:grid-cols-3">
           {periodes.map((periode) => (
             <div key={periode.label} className="rounded-3xl border border-black/[0.07] bg-white p-5">
