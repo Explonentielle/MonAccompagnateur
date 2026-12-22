@@ -69,6 +69,14 @@ export default function ConfidentialitePage() {
             à organiser sa prospection. Vous pouvez vous y opposer à tout moment.
           </p>
           <p>
+            <strong>Assistant en ligne.</strong> La bulle de discussion en bas de l&apos;écran est un assistant automatique
+            qui répond à partir des informations de ce site. Les messages que vous y écrivez sont transmis à son
+            prestataire pour générer les réponses. N&apos;y indiquez pas de données sensibles ; pour une demande
+            d&apos;étude, utilisez le formulaire ou appelez-nous. Les conversations sont conservées au plus 12 mois,
+            pour le fonctionnement et l&apos;amélioration de l&apos;assistant. Base légale : intérêt légitime de{" "}
+            {defaultConfig.brandName} à répondre aux questions des visiteurs.
+          </p>
+          <p>
             <strong>Recrutement.</strong> Les informations transmises dans le cadre d&apos;une candidature sont
             utilisées pour l&apos;examiner et échanger avec vous au sujet d&apos;une éventuelle collaboration.
           </p>
@@ -83,6 +91,7 @@ export default function ConfidentialitePage() {
           <ul className="list-disc space-y-2 pl-5">
             <li>Demandes de contact et études : 3 ans à compter de notre dernier échange.</li>
             <li>Notes de prospection : 3 ans au plus après leur saisie.</li>
+            <li>Conversations avec l&apos;assistant en ligne : 12 mois au plus.</li>
             <li>
               Accord pour être recontacté : 3 ans à compter de notre dernier échange, ou jusqu&apos;au retrait de
               votre accord.
@@ -103,7 +112,8 @@ export default function ConfidentialitePage() {
           <ul className="list-disc space-y-2 pl-5">
             <li>Vercel Inc. (États-Unis) : hébergement du site ;</li>
             <li>Supabase Inc. : base de données et authentification de l&apos;espace pro, données stockées en France (région de Paris) ;</li>
-            <li>Resend Inc. (États-Unis) : envoi des emails (demandes de contact, études, invitations).</li>
+            <li>Resend Inc. (États-Unis) : envoi des emails (demandes de contact, études, invitations) ;</li>
+            <li>Corpus.ai : assistant en ligne (bulle de discussion) et traitement des messages qui y sont écrits.</li>
           </ul>
           <p>
             Lorsque des données sont traitées hors de l&apos;Union européenne, ces transferts sont encadrés par le

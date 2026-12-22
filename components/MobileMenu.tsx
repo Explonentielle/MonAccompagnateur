@@ -17,7 +17,7 @@ export default function MobileMenu({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="xl:hidden">
+    <div className="min-[1440px]:hidden">
       <button
         type="button"
         aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}

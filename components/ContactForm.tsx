@@ -7,6 +7,36 @@ import { TEXTE_ACCORD_CONTACT } from "@/lib/accord-contact";
 
 type Status = "idle" | "sending" | "success" | "error";
 
+/**
+ * Vercel refuse les requêtes de plus de 4,5 Mo, et le fichier grossit d'un tiers une fois encodé :
+ * 3 Mo au maximum, après réduction automatique des photos.
+ */
+const MAX_FACTURE = 3 * 1024 * 1024;
+const COTE_MAX_PHOTO = 2200;
+
+/** Photo JPEG ou PNG réduite (2 200 px de côté au plus, JPEG qualité 0,82) ; le fichier d'origine si rien n'est gagné. */
+async function reduirePhoto(file: File): Promise<File> {
+  if (!/^image\/(jpeg|png)$/.test(file.type) || typeof createImageBitmap !== "function") return file;
+  try {
+    const image = await createImageBitmap(file);
+    const echelle = Math.min(1, COTE_MAX_PHOTO / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.width * echelle);
+    canvas.height = Math.round(image.height * echelle);
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.fillStyle = "#ffffff"; // fond blanc pour les PNG transparents
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.(png|jpe?g)$/i, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file; // image illisible par le navigateur : on garde l'original
+  }
+}
+
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -39,10 +69,12 @@ export default function ContactForm({
     const { invoice, consent, accordContact, ...data } = Object.fromEntries(formData.entries());
 
     try {
-      const invoiceFile = invoice instanceof File && invoice.size > 0 ? invoice : null;
+      const invoiceFile = invoice instanceof File && invoice.size > 0 ? await reduirePhoto(invoice) : null;
 
-      if (invoiceFile && invoiceFile.size > 8 * 1024 * 1024) {
-        throw new Error("Le fichier est trop volumineux (8 Mo maximum).");
+      if (invoiceFile && invoiceFile.size > MAX_FACTURE) {
+        throw new Error(
+          "Le fichier est trop volumineux (3 Mo maximum). Envoyez une photo de la facture ou un PDF plus léger.",
+        );
       }
 
       const invoicePayload = invoiceFile
@@ -94,6 +126,11 @@ export default function ContactForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
+      {/* Champ piège anti-spam : invisible pour les visiteurs, rempli par les robots. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor="siteWeb">Ne pas remplir</label>
+        <input id="siteWeb" name="siteWeb" type="text" tabIndex={-1} autoComplete="off" />
+      </div>
       <fieldset>
         <legend className="block text-sm font-bold text-secondary">Comment souhaitez-vous faire votre étude ?</legend>
         <div className="mt-1.5 grid gap-3 sm:grid-cols-2">
@@ -132,6 +169,7 @@ export default function ContactForm({
           <input
             id="name"
             name="name"
+            maxLength={100}
             type="text"
             required
             className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
@@ -144,6 +182,7 @@ export default function ContactForm({
           <input
             id="email"
             name="email"
+            maxLength={200}
             type="email"
             required
             className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
@@ -159,6 +198,7 @@ export default function ContactForm({
           <input
             id="phone"
             name="phone"
+            maxLength={30}
             type="tel"
             required
             className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
@@ -171,6 +211,7 @@ export default function ContactForm({
           <input
             id="commune"
             name="commune"
+            maxLength={100}
             type="text"
             required
             className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
@@ -230,6 +271,7 @@ export default function ContactForm({
           id="message"
           name="message"
           rows={4}
+          maxLength={5000}
           defaultValue={defaultMessage}
           className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-sm transition-colors focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
         />
@@ -246,7 +288,7 @@ export default function ContactForm({
           accept=".pdf,.jpg,.jpeg,.png"
           className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-4 py-2.5 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-primary/10 file:px-4 file:py-1.5 file:text-sm file:font-bold file:text-primary-dark focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
         />
-        <p className="mt-1 text-xs text-secondary/50">PDF ou photo, 8 Mo maximum.</p>
+        <p className="mt-1 text-xs text-secondary/60">PDF ou photo, 3 Mo maximum (les photos sont réduites automatiquement).</p>
       </div>
 
       <label className="flex items-start gap-2.5 text-sm text-secondary/70">

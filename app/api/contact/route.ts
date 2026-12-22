@@ -3,7 +3,9 @@ import { Resend } from "resend";
 import { FORMATS, isFormatEtude } from "@/components/AccompagnementOffre";
 
 const CONTACT_EMAIL = "willy.votreaccompagnateur@gmail.com";
-const MAX_INVOICE_BYTES = 8 * 1024 * 1024;
+// Vercel limite une requête à 4,5 Mo : 3 Mo de fichier, une fois encodé en base64, tiennent dedans.
+const MAX_INVOICE_BYTES = 3 * 1024 * 1024;
+const LONGUEURS_MAX: Record<string, number> = { name: 100, email: 200, phone: 30, commune: 100, projectType: 100, timeSlot: 50, message: 5000 };
 
 function escapeHtml(value: string) {
   return value
@@ -15,6 +17,10 @@ function escapeHtml(value: string) {
 }
 
 export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
+  }
   const {
     name,
     email,
@@ -27,7 +33,20 @@ export async function POST(request: Request) {
     consent,
     accordContact,
     invoice,
-  } = await request.json();
+    siteWeb,
+  } = body;
+
+  // Champ piège rempli = robot : on répond comme si tout allait bien, sans rien envoyer.
+  if (typeof siteWeb === "string" && siteWeb.trim() !== "") {
+    return NextResponse.json({ ok: true });
+  }
+
+  for (const [champ, max] of Object.entries(LONGUEURS_MAX)) {
+    const valeur = body[champ];
+    if (valeur !== undefined && valeur !== null && (typeof valeur !== "string" || valeur.length > max)) {
+      return NextResponse.json({ error: "Un des champs est trop long." }, { status: 400 });
+    }
+  }
 
   if (!name || !email || !phone || !commune || !projectType || !timeSlot) {
     return NextResponse.json(
@@ -49,7 +68,7 @@ export async function POST(request: Request) {
     const sizeInBytes = Math.ceil((invoice.base64.length * 3) / 4);
     if (sizeInBytes > MAX_INVOICE_BYTES) {
       return NextResponse.json(
-        { error: "Le fichier joint est trop volumineux (8 Mo maximum)." },
+        { error: "Le fichier joint est trop volumineux (3 Mo maximum)." },
         { status: 400 }
       );
     }

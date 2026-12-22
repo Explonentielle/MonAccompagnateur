@@ -42,7 +42,7 @@ export default function Footer({ config }: { config: SiteConfig }) {
           </div>
 
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/40">Navigation</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60">Navigation</p>
             <ul className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-3 text-sm md:block md:space-y-3">
               {links.map((link) => (
                 <li key={link.href}>
@@ -55,7 +55,7 @@ export default function Footer({ config }: { config: SiteConfig }) {
           </div>
 
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/40">Contact</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/60">Contact</p>
             <p className="mt-5 text-sm text-white/60">Prenez rendez-vous dès maintenant !</p>
             <a
               href={`tel:${config.phoneHref}`}
@@ -80,7 +80,7 @@ export default function Footer({ config }: { config: SiteConfig }) {
               {config.email.split("@")[0]}
               <wbr />@{config.email.split("@")[1]}
             </a>
-            {config.zone && <p className="mt-2 text-sm text-white/50">{config.zone}</p>}
+            {config.zone && <p className="mt-2 text-sm text-white/65">{config.zone}</p>}
           </div>
         </div>
       </div>
@@ -88,21 +88,21 @@ export default function Footer({ config }: { config: SiteConfig }) {
       <div className="border-t border-white/10">
         {/* Ordinateur : copyright à gauche, liens à droite. Tablette et téléphone : les liens passent sous le copyright,
             pour qu'aucun lien ne se retrouve seul à la ligne. */}
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2.5 px-6 py-5 text-xs text-white/40 md:items-start lg:flex-row lg:items-center lg:justify-between">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2.5 px-6 py-5 text-xs text-white/60 md:items-start lg:flex-row lg:items-center lg:justify-between">
           <span>
             &copy; {new Date().getFullYear()} {config.brandName}. Tous droits réservés.
           </span>
-          <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 whitespace-nowrap text-center sm:flex sm:items-center sm:gap-x-5 md:justify-start">
-            <Link href="/mentions-legales" className="transition-colors hover:text-white/70">
+          <div className="grid grid-cols-2 gap-x-8 whitespace-nowrap text-center sm:flex sm:items-center sm:gap-x-5 md:justify-start">
+            <Link href="/mentions-legales" className="inline-block py-2 transition-colors hover:text-white">
               Mentions légales
             </Link>
-            <Link href="/confidentialite" className="transition-colors hover:text-white/70">
+            <Link href="/confidentialite" className="inline-block py-2 transition-colors hover:text-white">
               Confidentialité
             </Link>
-            <Link href="/smart-sales" className="transition-colors hover:text-white/70">
+            <Link href="/smart-sales" className="inline-block py-2 transition-colors hover:text-white">
               Smart Sales
             </Link>
-            <Link href="/prospection" className="transition-colors hover:text-white/70">
+            <Link href="/prospection" className="inline-block py-2 transition-colors hover:text-white">
               Espace prospection
             </Link>
           </div>
