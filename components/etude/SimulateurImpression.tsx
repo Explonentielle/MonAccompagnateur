@@ -33,11 +33,13 @@ export default function SimulateurImpression({
       </p>
 
       {resume.cles.length > 0 && (
-        <section className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-primary-dark p-4 text-white">
+        <section
+          className={`mt-4 grid gap-3 rounded-xl bg-primary-dark p-4 text-white ${resume.cles.length > 2 ? "grid-cols-4" : "grid-cols-2"}`}
+        >
           {resume.cles.map(([label, valeur]) => (
             <div key={label}>
               <p className="text-sm font-bold">{label}</p>
-              <p className="text-3xl font-extrabold tabular-nums">{valeur}</p>
+              <p className={`font-extrabold tabular-nums ${resume.cles.length > 2 ? "text-xl" : "text-3xl"}`}>{valeur}</p>
             </div>
           ))}
         </section>

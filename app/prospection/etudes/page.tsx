@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import EtudeCarte from "@/components/etude/EtudeCarte";
 import EspaceProNav from "@/components/prospection/EspaceProNav";
-import { calculerEtude, formatEuros } from "@/lib/etude";
-import type { ReactNode } from "react";
-import { formatAdresse, formatDateFr, toEtudeRecord } from "@/lib/etude-record";
+import { toEtudeRecord } from "@/lib/etude-record";
 import type { EtudeRecord } from "@/lib/etude-record";
-import { TYPES_ETUDE, isTypeEtude, resumerDepuisDonnees } from "@/lib/simulateurs/saisie";
+import { TYPES_ETUDE, isTypeEtude } from "@/lib/simulateurs/saisie";
 import type { TypeEtude } from "@/lib/simulateurs/saisie";
+import { STATUTS, isStatut } from "@/lib/suivi-commercial";
+import type { Statut } from "@/lib/suivi-commercial";
 import { displayName, requireProfile } from "@/lib/espace-pro";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,33 +23,7 @@ function normalize(value: string): string {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-/** Ligne de chiffres clés d'une étude, selon son type. */
-function resumeCarte(etude: EtudeRecord): ReactNode {
-  if (etude.type === "consommation") {
-    const resultat = calculerEtude(etude.elec, etude.gaz, etude.taux);
-    return (
-      <>
-        {formatEuros(resultat.aujourdhui.mensuel)} / mois aujourd&apos;hui · <strong>{formatEuros(resultat.cumul10)}</strong> sur
-        10 ans ({etude.taux} %)
-      </>
-    );
-  }
-  const { resultat } = resumerDepuisDonnees(etude.type, etude.donnees);
-  if (!resultat) return <span className="text-black/55">Étude à compléter</span>;
-  const economie = "economieInitiale" in resultat ? resultat.economieInitiale : resultat.lignes[0].economie;
-  const gain = resultat.gainNet[20];
-  return (
-    <>
-      Économie {formatEuros(economie)} / an aujourd&apos;hui
-      {gain !== null && (
-        <>
-          {" "}
-          · gain net sur 20 ans <strong>{formatEuros(gain)}</strong>
-        </>
-      )}
-    </>
-  );
-}
+type FiltreStatut = Statut | "aucun";
 
 function chipClass(active: boolean): string {
   return `inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
@@ -63,6 +38,8 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const auteurParam = typeof params.auteur === "string" && UUID_PATTERN.test(params.auteur) ? params.auteur : null;
   const typeActif = isTypeEtude(params.type) ? params.type : null;
+  // Suivi commercial : un statut, ou « aucun » pour les études sans statut.
+  const statutActif: FiltreStatut | null = isStatut(params.statut) || params.statut === "aucun" ? params.statut : null;
 
   const supabase = await createClient();
   // Chacun voit ses études ; un administrateur voit celles de toute l'équipe (règles d'accès de la base).
@@ -84,20 +61,29 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
   const auteurActif = isAdmin && auteurParam && auteurs.has(auteurParam) ? auteurParam : null;
 
   const needle = normalize(q);
-  const etudes = toutes.filter(
+  const correspondStatut = (etude: EtudeRecord, filtre: FiltreStatut | null) =>
+    !filtre || (filtre === "aucun" ? etude.suivi.statut === null : etude.suivi.statut === filtre);
+  // Filtres de l'accompagnateur, du type et de la recherche (client, adresse ou produit), avant le statut.
+  const filtrees = toutes.filter(
     (etude) =>
       (!auteurActif || etude.userId === auteurActif) &&
       (!typeActif || etude.type === typeActif) &&
       (!needle ||
-        normalize(`${etude.clientNom} ${etude.clientCommune} ${etude.clientAdresse} ${etude.clientCodePostal}`).includes(
-          needle,
-        )),
+        normalize(
+          `${etude.clientNom} ${etude.clientCommune} ${etude.clientAdresse} ${etude.clientCodePostal} ${etude.suivi.produit}`,
+        ).includes(needle)),
   );
+  const etudes = filtrees.filter((etude) => correspondStatut(etude, statutActif));
 
-  const href = (auteur: string | null, type: TypeEtude | null = typeActif) => {
+  const href = (
+    auteur: string | null,
+    type: TypeEtude | null = typeActif,
+    statut: FiltreStatut | null = statutActif,
+  ) => {
     const search = new URLSearchParams();
     if (auteur) search.set("auteur", auteur);
     if (type) search.set("type", type);
+    if (statut) search.set("statut", statut);
     if (q) search.set("q", q);
     const query = search.toString();
     return query ? `/prospection/etudes?${query}` : "/prospection/etudes";
@@ -112,7 +98,7 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
             <h1 className="text-3xl font-extrabold">Études</h1>
             <p className="mt-1 text-black/60">
               {isAdmin
-                ? "Les études de toute l'équipe. Vous pouvez consulter celles des autres, seul leur auteur peut les modifier."
+                ? "Les études de toute l'équipe. Vous pouvez consulter celles des autres et modifier leur suivi commercial ; seul leur auteur peut modifier l'étude."
                 : "Vos études : consommation, rentabilité photovoltaïque et rentabilité pompe à chaleur."}
             </p>
           </div>
@@ -129,11 +115,12 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
             <form method="get" action="/prospection/etudes" className="flex gap-2">
               {auteurActif && <input type="hidden" name="auteur" value={auteurActif} />}
               {typeActif && <input type="hidden" name="type" value={typeActif} />}
+              {statutActif && <input type="hidden" name="statut" value={statutActif} />}
               <input
                 type="search"
                 name="q"
                 defaultValue={q}
-                placeholder="Rechercher un client, une commune, une adresse…"
+                placeholder="Rechercher un client, une commune, une adresse, un produit…"
                 aria-label="Rechercher une étude"
                 className="min-w-0 flex-1 rounded-xl border border-black/15 bg-white px-4 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
               />
@@ -155,6 +142,22 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
                   <span className="opacity-70">{toutes.filter((etude) => etude.type === type.value).length}</span>
                 </Link>
               ))}
+            </nav>
+
+            <nav aria-label="Filtrer par statut commercial" className="flex flex-wrap gap-2">
+              <Link href={href(auteurActif, typeActif, null)} className={chipClass(!statutActif)}>
+                Tous les statuts
+              </Link>
+              {STATUTS.map((statut) => (
+                <Link key={statut.value} href={href(auteurActif, typeActif, statut.value)} className={chipClass(statutActif === statut.value)}>
+                  <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${statut.pastille}`} />
+                  {statut.label}{" "}
+                  <span className="opacity-70">{filtrees.filter((etude) => correspondStatut(etude, statut.value)).length}</span>
+                </Link>
+              ))}
+              <Link href={href(auteurActif, typeActif, "aucun")} className={chipClass(statutActif === "aucun")}>
+                Sans statut <span className="opacity-70">{filtrees.filter((etude) => correspondStatut(etude, "aucun")).length}</span>
+              </Link>
             </nav>
 
             {isAdmin && auteurs.size > 1 && (
@@ -189,63 +192,18 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
           </p>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
-            {etudes.map((etude) => {
-              const adresse = formatAdresse({
-                adresse: etude.clientAdresse,
-                codePostal: etude.clientCodePostal,
-                commune: etude.clientCommune,
-              });
-              const mine = etude.userId === profile.id;
-              const auteurNom = etude.auteur ? displayName(etude.auteur) : "Inconnu";
-              return (
-                <li key={etude.id}>
-                  <Link
-                    href={`/prospection/etudes/${etude.id}`}
-                    className="flex h-full flex-col gap-3 rounded-2xl border border-black/10 bg-white px-5 py-4 transition-colors hover:border-primary/40"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="break-words text-lg font-bold">{etude.clientNom || "Client sans nom"}</p>
-                        {adresse && <p className="break-words text-sm text-black/60">{adresse}</p>}
-                      </div>
-                      {etude.envoyeeLe ? (
-                        <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary-dark">
-                          Envoyée
-                        </span>
-                      ) : (
-                        <span className="shrink-0 rounded-full bg-black/5 px-3 py-1 text-xs font-bold text-black/55">
-                          Non envoyée
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm">{resumeCarte(etude)}</p>
-                    <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-black/5 pt-3 text-xs">
-                      <span className="rounded-full bg-secondary/5 px-2.5 py-1 font-bold text-secondary/75">
-                        {TYPES_ETUDE.find((type) => type.value === etude.type)?.court}
-                      </span>
-                      {isAdmin && (
-                        <span
-                          className={`rounded-full px-2.5 py-1 font-bold ${
-                            mine ? "bg-secondary/5 text-secondary/70" : "bg-accent/10 text-[#b34a06]"
-                          }`}
-                        >
-                          {mine ? "Vous" : `Par ${auteurNom}`}
-                        </span>
-                      )}
-                      {etude.accordContact && (
-                        <span
-                          title="Le client accepte d'être recontacté par Votre Accompagnateur"
-                          className="rounded-full bg-primary/10 px-2.5 py-1 font-bold text-primary-dark"
-                        >
-                          ✓ Accord pour être recontacté
-                        </span>
-                      )}
-                      <span className="text-black/50">Créée le {formatDateFr(etude.createdAt)}</span>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
+            {etudes.map((etude) => (
+              <li key={etude.id}>
+                <EtudeCarte
+                  etude={etude}
+                  auteur={
+                    isAdmin
+                      ? { nom: etude.auteur ? displayName(etude.auteur) : "Inconnu", vous: etude.userId === profile.id }
+                      : null
+                  }
+                />
+              </li>
+            ))}
           </ul>
         )}
       </section>

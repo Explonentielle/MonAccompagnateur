@@ -3,6 +3,8 @@ import { TAUX_PAR_DEFAUT, isTaux } from "@/lib/etude";
 import type { Taux } from "@/lib/etude";
 import { isTypeEtude } from "@/lib/simulateurs/saisie";
 import type { TypeEtude } from "@/lib/simulateurs/saisie";
+import { isStatut } from "@/lib/suivi-commercial";
+import type { SuiviCommercial } from "@/lib/suivi-commercial";
 
 /** Étude enregistrée, telle qu'utilisée par l'interface. */
 export interface EtudeRecord {
@@ -12,6 +14,8 @@ export interface EtudeRecord {
   type: TypeEtude;
   /** Saisies des simulateurs pv et pac (vide pour une étude de consommation). */
   donnees: Json;
+  /** Dossier client de l'étude ; les champs client* en sont une copie. */
+  clientId: string | null;
   clientNom: string;
   clientEmail: string;
   clientTelephone: string;
@@ -25,6 +29,8 @@ export interface EtudeRecord {
   /** Accord du client pour être recontacté par Votre Accompagnateur (et lui seul), avec sa date. */
   accordContact: boolean;
   accordContactLe: string | null;
+  /** Suivi commercial : statut, produit, prix de vente TTC. */
+  suivi: SuiviCommercial;
   createdAt: string;
 }
 
@@ -35,6 +41,7 @@ export function toEtudeRecord(row: Tables<"etudes">): EtudeRecord {
     userId: row.user_id,
     type: isTypeEtude(row.type) ? row.type : "consommation",
     donnees: row.donnees,
+    clientId: row.client_id ?? null,
     clientNom: row.client_nom,
     clientEmail: row.client_email ?? "",
     clientTelephone: row.client_telephone ?? "",
@@ -47,6 +54,12 @@ export function toEtudeRecord(row: Tables<"etudes">): EtudeRecord {
     envoyeeLe: row.envoyee_le,
     accordContact: row.accord_contact,
     accordContactLe: row.accord_contact_le,
+    suivi: {
+      statut: isStatut(row.statut) ? row.statut : null,
+      produit: row.produit ?? "",
+      prixTtc: row.prix_ttc === null || row.prix_ttc === undefined ? null : Number(row.prix_ttc),
+      majLe: row.suivi_maj_le ?? null,
+    },
     createdAt: row.created_at,
   };
 }

@@ -14,6 +14,7 @@ export type Database = {
           accord_contact: boolean;
           accord_contact_le: string | null;
           client_adresse: string | null;
+          client_id: string | null;
           client_code_postal: string | null;
           client_commune: string | null;
           client_email: string | null;
@@ -28,6 +29,10 @@ export type Database = {
           type: string;
           donnees: Json;
           resultats: Json;
+          statut: string | null;
+          produit: string;
+          prix_ttc: number | null;
+          suivi_maj_le: string | null;
           updated_at: string;
           user_id: string;
         };
@@ -35,6 +40,7 @@ export type Database = {
           accord_contact?: boolean;
           accord_contact_le?: string | null;
           client_adresse?: string | null;
+          client_id?: string | null;
           client_code_postal?: string | null;
           client_commune?: string | null;
           client_email?: string | null;
@@ -49,6 +55,10 @@ export type Database = {
           type?: string;
           donnees?: Json;
           resultats?: Json;
+          statut?: string | null;
+          produit?: string;
+          prix_ttc?: number | null;
+          suivi_maj_le?: string | null;
           updated_at?: string;
           user_id?: string;
         };
@@ -56,6 +66,7 @@ export type Database = {
           accord_contact?: boolean;
           accord_contact_le?: string | null;
           client_adresse?: string | null;
+          client_id?: string | null;
           client_code_postal?: string | null;
           client_commune?: string | null;
           client_email?: string | null;
@@ -70,12 +81,76 @@ export type Database = {
           type?: string;
           donnees?: Json;
           resultats?: Json;
+          statut?: string | null;
+          produit?: string;
+          prix_ttc?: number | null;
+          suivi_maj_le?: string | null;
           updated_at?: string;
           user_id?: string;
         };
         Relationships: [
           {
+            foreignKeyName: "etudes_client_id_fkey";
+            columns: ["client_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "etudes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      clients: {
+        Row: {
+          accord_contact: boolean;
+          accord_contact_le: string | null;
+          adresse: string | null;
+          code_postal: string | null;
+          commune: string | null;
+          created_at: string;
+          email: string | null;
+          id: string;
+          nom: string;
+          telephone: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          accord_contact?: boolean;
+          accord_contact_le?: string | null;
+          adresse?: string | null;
+          code_postal?: string | null;
+          commune?: string | null;
+          created_at?: string;
+          email?: string | null;
+          id?: string;
+          nom?: string;
+          telephone?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          accord_contact?: boolean;
+          accord_contact_le?: string | null;
+          adresse?: string | null;
+          code_postal?: string | null;
+          commune?: string | null;
+          created_at?: string;
+          email?: string | null;
+          id?: string;
+          nom?: string;
+          telephone?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "clients_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";

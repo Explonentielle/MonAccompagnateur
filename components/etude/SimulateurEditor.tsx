@@ -4,16 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import EtudeTypeTabs from "@/components/etude/EtudeTypeTabs";
-import FicheClient, { EMAIL_PATTERN, ficheDepuis, ficheVersLigne } from "@/components/etude/FicheClient";
+import ClientExistantDialog from "@/components/etude/ClientExistantDialog";
+import FicheClient, { EMAIL_PATTERN, enregistrerDossier, ficheDepuis, ficheDepuisClient, ficheVersLigne } from "@/components/etude/FicheClient";
 import type { Fiche } from "@/components/etude/FicheClient";
+import type { ClientRecord } from "@/lib/clients";
 import PacForm from "@/components/etude/PacForm";
 import PvForm from "@/components/etude/PvForm";
 import SimulateurImpression from "@/components/etude/SimulateurImpression";
+import SuiviCommercialBloc from "@/components/etude/SuiviCommercialBloc";
 import { formatAdresse, formatDateFr } from "@/lib/etude-record";
 import type { EtudeRecord } from "@/lib/etude-record";
 import { calculerPac } from "@/lib/simulateurs/pac";
 import { calculerPv } from "@/lib/simulateurs/pv";
 import {
+  analyserDimensionnement,
   analyserPac,
   analyserPv,
   resumerPac,
@@ -46,16 +50,23 @@ export default function SimulateurEditor({
   initial,
   accompagnateur,
   readOnly = false,
+  suiviModifiable = true,
+  client = null,
 }: {
   type: TypeSimulateur;
   initial: EtudeRecord | null;
+  /** Nouvelle étude ouverte depuis un dossier client : fiche préremplie. */
+  client?: ClientRecord | null;
   accompagnateur: string;
   readOnly?: boolean;
+  /** Suivi commercial : modifiable par l'auteur et par un administrateur. */
+  suiviModifiable?: boolean;
 }) {
   const router = useRouter();
   const [supabase] = useState(createClient);
   const [id, setId] = useState(initial?.id ?? null);
-  const [fiche, setFiche] = useState<Fiche>(() => ficheDepuis(initial));
+  const [fiche, setFiche] = useState<Fiche>(() => ficheDepuis(initial, client));
+  const [doublon, setDoublon] = useState<ClientRecord | null>(null);
   const [saisiePv, setSaisiePv] = useState<SaisiePv>(() => saisiePvDepuis(initial?.donnees));
   const [saisiePac, setSaisiePac] = useState<SaisiePac>(() => saisiePacDepuis(initial?.donnees));
   const [envoyeeLe, setEnvoyeeLe] = useState(initial?.envoyeeLe ?? null);
@@ -69,7 +80,11 @@ export default function SimulateurEditor({
   const analysePac = analyserPac(saisiePac);
   const resultatPac = type === "pac" && analysePac.entree ? calculerPac(analysePac.entree) : null;
   const resume = type === "pv" ? resumerPv(saisiePv, resultatPv) : resumerPac(saisiePac, resultatPac, analysePac.ecs);
-  const erreursSaisie = Object.keys(type === "pv" ? analysePv.erreurs : analysePac.erreurs).length > 0 || (type === "pac" && analysePac.ecs === "partiel");
+  const dimensionnement = analyserDimensionnement(saisiePac);
+  const erreursSaisie =
+    type === "pv"
+      ? Object.keys(analysePv.erreurs).length > 0
+      : Object.keys({ ...analysePac.erreurs, ...dimensionnement.erreurs }).length > 0 || analysePac.ecs === "partiel";
 
   const date = formatDateFr(initial?.createdAt ?? new Date().toISOString());
   const email = fiche.email.trim();
@@ -80,7 +95,7 @@ export default function SimulateurEditor({
   }
 
   /** Enregistre l'étude ; renvoie son identifiant, ou null en cas d'échec. */
-  async function save(): Promise<string | null> {
+  async function save(ignorerDoublon = false): Promise<string | null> {
     if (email && !EMAIL_PATTERN.test(email)) {
       setNotice({ kind: "error", text: "L'email du client n'est pas valide." });
       return null;
@@ -89,9 +104,25 @@ export default function SimulateurEditor({
       setNotice({ kind: "error", text: "Corrigez les champs signalés avant d'enregistrer." });
       return null;
     }
+    // Dossier client d'abord (création ou mise à jour), puis l'étude qui s'y rattache.
+    const dossier = await enregistrerDossier(supabase, fiche, ignorerDoublon);
+    if ("doublon" in dossier) {
+      setDoublon(dossier.doublon);
+      return null;
+    }
+    if ("erreur" in dossier) {
+      setNotice({ kind: "error", text: dossier.erreur });
+      return null;
+    }
+    setFiche((current) => ({ ...current, clientId: dossier.clientId }));
     const donnees = (type === "pv" ? saisiePv : saisiePac) as unknown as Json;
-    const resultats = ((type === "pv" ? resultatPv : resultatPac) ?? {}) as unknown as Json;
-    const row = { ...ficheVersLigne(fiche), type, donnees, resultats, updated_at: new Date().toISOString() };
+    // PAC : résultats de rentabilité + dimensionnement (volume et puissance calculés), conservés dans la fiche étude.
+    const resultats = (
+      type === "pv"
+        ? (resultatPv ?? {})
+        : { ...(resultatPac ?? {}), dimensionnement: { volume: dimensionnement.volume, puissance: dimensionnement.puissance } }
+    ) as unknown as Json;
+    const row = { ...ficheVersLigne(fiche, dossier.clientId), type, donnees, resultats, updated_at: new Date().toISOString() };
     const result = id
       ? await supabase.from("etudes").update(row).eq("id", id).select("id").single()
       : await supabase.from("etudes").insert(row).select("id").single();
@@ -201,9 +232,9 @@ export default function SimulateurEditor({
           </div>
         </div>
 
-        <EtudeTypeTabs actif={type} nouvelle={initial === null} />
+        <EtudeTypeTabs actif={type} nouvelle={initial === null} clientId={client?.id ?? null} />
 
-        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} />
+        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} supabase={supabase} />
 
         {type === "pv" ? (
           <PvForm
@@ -281,9 +312,33 @@ export default function SimulateurEditor({
               {notice.text}
             </p>
           )}
-          {readOnly && <p className="text-sm text-black/55">Étude d&apos;un autre accompagnateur : consultation seule.</p>}
+          {readOnly && (
+            <p className="text-sm text-black/55">
+              Étude d&apos;un autre accompagnateur : consultation seule{suiviModifiable ? ", sauf le suivi commercial" : ""}.
+            </p>
+          )}
         </div>
+
+        <SuiviCommercialBloc etudeId={id} initial={initial?.suivi ?? null} modifiable={suiviModifiable} />
       </div>
+
+      {doublon && (
+        <ClientExistantDialog
+          client={doublon}
+          onUtiliser={() => {
+            updateFiche(ficheDepuisClient(doublon));
+            setDoublon(null);
+            setNotice({ kind: "ok", text: "Fiche reprise du dossier client : vérifiez-la puis enregistrez l'étude." });
+          }}
+          onCreerQuandMeme={() => {
+            setDoublon(null);
+            void run(async () => {
+              if (await save(true)) setNotice({ kind: "ok", text: "Étude enregistrée." });
+            });
+          }}
+          onAnnuler={() => setDoublon(null)}
+        />
+      )}
 
       <SimulateurImpression
         resume={resume}

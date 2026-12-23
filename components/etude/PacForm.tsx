@@ -1,6 +1,15 @@
 import { TAUX_ELEC_PAC, TAUX_GAZ_PAC } from "@/lib/simulateurs/pac";
 import type { ResultatPac } from "@/lib/simulateurs/pac";
-import { LIMITE_PAC, formatEurosCentimes, formatNombre } from "@/lib/simulateurs/saisie";
+import {
+  LIMITE_PAC,
+  MENTION_AIDES,
+  analyserDimensionnement,
+  formatDeuxDecimales,
+  formatEurosCentimes,
+  formatNombre,
+  formatRetour,
+  resteAChargePac,
+} from "@/lib/simulateurs/saisie";
 import type { ErreursPac, EtatEcs, SaisiePac } from "@/lib/simulateurs/saisie";
 import { Champ, ChoixTaux, Resultat, Section, TableauProjection } from "./simulateur-ui";
 
@@ -28,6 +37,7 @@ export default function PacForm({
   accompagnateur: string;
   client: string;
 }) {
+  const dimensionnement = analyserDimensionnement(saisie);
   const champ = (cle: ChampPac, label: string, unite?: string, aide?: string) => (
     <Champ
       id={`pac-${cle}`}
@@ -35,13 +45,14 @@ export default function PacForm({
       unite={unite}
       value={saisie[cle]}
       onChange={(value) => onChange({ [cle]: value })}
-      erreur={erreurs[cle]}
+      erreur={erreurs[cle] ?? dimensionnement.erreurs[cle]}
       readOnly={readOnly}
       aide={aide}
     />
   );
   const euros = (value: number | undefined | null) => (value === undefined || value === null ? null : formatEurosCentimes(value));
   const libelle = (annee: number) => (annee === 0 ? "Aujourd'hui" : `Dans ${annee} ans`);
+  const reste = resteAChargePac(saisie);
 
   return (
     <div className="space-y-8 rounded-3xl border border-black/10 bg-white p-5 sm:p-6">
@@ -55,7 +66,35 @@ export default function PacForm({
         </p>
       </Section>
 
-      <Section numero={2} titre="Pompe à chaleur air-eau">
+      <Section numero={2} titre="Dimensionnement de la pompe à chaleur">
+        <p className="text-sm text-black/60">Renseigner les caractéristiques du logement chauffé.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {champ("surface", "Surface chauffée", "m²")}
+          {champ("hauteur", "Hauteur moyenne sous plafond", "m")}
+          {champ("coefficientG", "Coefficient de déperdition G", "W/m³·K")}
+          {champ("deltaT", "Delta T confort / extérieur", "°C", "Ex. : 20 °C à l'intérieur, −5 °C à l'extérieur = 25 °C.")}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Resultat
+            label="Volume chauffé (calculé)"
+            valeur={dimensionnement.volume === null ? null : formatNombre(dimensionnement.volume)}
+            unite="m³"
+          />
+          <Resultat
+            label="Puissance thermique min. estimée"
+            valeur={dimensionnement.puissance === null ? null : formatDeuxDecimales(dimensionnement.puissance)}
+            unite="kW"
+            fort
+          />
+        </div>
+        <p className="text-xs text-black/55">
+          Résultat indicatif • Validation technique par l&apos;installateur. C&apos;est le besoin de chauffage du logement, pas la
+          puissance électrique absorbée : saisissez ci-dessous la puissance de la PAC retenue, d&apos;après sa fiche technique
+          (puissance délivrée à la température extérieure de base et au régime d&apos;eau prévu).
+        </p>
+      </Section>
+
+      <Section numero={3} titre="Pompe à chaleur air-eau">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {champ("puissance", "Puissance thermique", "kW")}
           {champ("scop", "SCOP PAC")}
@@ -64,7 +103,7 @@ export default function PacForm({
         </div>
       </Section>
 
-      <Section numero={3} titre="Eau chaude sanitaire">
+      <Section numero={4} titre="Eau chaude sanitaire">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {champ("ecsPuissance", "Puissance", "kW")}
           {champ("ecsJours", "Jours / an", "j")}
@@ -86,7 +125,7 @@ export default function PacForm({
         )}
       </Section>
 
-      <Section numero={4} titre="Dépense énergétique globale">
+      <Section numero={5} titre="Dépense énergétique globale">
         <div className="grid gap-4 sm:grid-cols-3">
           {champ("prixKwh", "Prix du kWh élec. TTC", "€/kWh")}
           {champ("gazActuel", "Gaz actuel (chauffage + ECS*)", "€/an")}
@@ -120,7 +159,7 @@ export default function PacForm({
         </div>
       </Section>
 
-      <Section numero={5} titre="Projection des économies globales">
+      <Section numero={6} titre="Projection des économies globales">
         <TableauProjection
           colonnes={["Période", "Avant / an", "Après / an", "Économie / an", "Cumul économies"]}
           lignes={(resultat?.lignes ?? [0, 5, 10, 20].map((annee) => ({ annee, avant: null, apres: null, economie: null, cumul: null }))).map(
@@ -138,11 +177,27 @@ export default function PacForm({
         />
       </Section>
 
-      <Section numero={6} titre="Investissement et gain net global">
+      <Section numero={7} titre="Investissement et gain net global">
         <div className="grid gap-4 sm:grid-cols-3">
-          {champ("investissement", "Investissement net global TTC", "€", "Chauffage et eau chaude installés, aides déduites.")}
+          {champ("prixTotal", "Prix total TTC", "€", "Chauffage et eau chaude installés.")}
+          {champ("aides", "Aides et primes", "€", "Laisser vide si aucune aide.")}
+          <div className="min-w-0">
+            <Resultat label="Reste à charge TTC" valeur={euros(reste)} />
+            {reste !== null && reste < 0 && (
+              <p className="mt-1 text-xs text-black/55">Solde théorique : les aides dépassent le prix total.</p>
+            )}
+          </div>
+        </div>
+        <p className="text-xs text-black/55">{MENTION_AIDES}</p>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Resultat label="Gain net à 5 ans" valeur={euros(resultat?.gainNet[5])} fort />
           <Resultat label="Gain net à 10 ans" valeur={euros(resultat?.gainNet[10])} fort />
           <Resultat label="Gain net à 20 ans" valeur={euros(resultat?.gainNet[20])} fort />
+          <Resultat
+            label="Retour sur investissement"
+            valeur={resultat && resultat.gainNet[5] !== null ? formatRetour(resultat.retour) : null}
+            fort
+          />
         </div>
         <p className="text-xs text-black/55">* Inclure uniquement les usages remplacés. {LIMITE_PAC}</p>
       </Section>

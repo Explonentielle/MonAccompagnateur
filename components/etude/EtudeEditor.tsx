@@ -8,7 +8,10 @@ import EtudeResultats from "@/components/etude/EtudeResultats";
 import type { EtudeSaisie } from "@/components/etude/EtudeResultats";
 import { TAUX_PAR_DEFAUT, calculerEtude, formatEuros, parseMontant } from "@/lib/etude";
 import EtudeTypeTabs from "@/components/etude/EtudeTypeTabs";
-import FicheClient, { EMAIL_PATTERN, ficheDepuis, ficheVersLigne } from "@/components/etude/FicheClient";
+import ClientExistantDialog from "@/components/etude/ClientExistantDialog";
+import FicheClient, { EMAIL_PATTERN, enregistrerDossier, ficheDepuis, ficheDepuisClient, ficheVersLigne } from "@/components/etude/FicheClient";
+import type { ClientRecord } from "@/lib/clients";
+import SuiviCommercialBloc from "@/components/etude/SuiviCommercialBloc";
 import type { Fiche } from "@/components/etude/FicheClient";
 import { formatAdresse, formatDateFr, montantToInput } from "@/lib/etude-record";
 import type { EtudeRecord } from "@/lib/etude-record";
@@ -24,15 +27,22 @@ export default function EtudeEditor({
   initial,
   accompagnateur,
   readOnly = false,
+  suiviModifiable = true,
+  client = null,
 }: {
   initial: EtudeRecord | null;
+  /** Nouvelle étude ouverte depuis un dossier client : fiche préremplie. */
+  client?: ClientRecord | null;
   accompagnateur: string;
   readOnly?: boolean;
+  /** Suivi commercial : modifiable par l'auteur et par un administrateur. */
+  suiviModifiable?: boolean;
 }) {
   const router = useRouter();
   const [supabase] = useState(createClient);
   const [id, setId] = useState(initial?.id ?? null);
-  const [fiche, setFiche] = useState<Fiche>(() => ficheDepuis(initial));
+  const [fiche, setFiche] = useState<Fiche>(() => ficheDepuis(initial, client));
+  const [doublon, setDoublon] = useState<ClientRecord | null>(null);
   const [saisie, setSaisie] = useState<EtudeSaisie>({
     elec: montantToInput(initial?.elec ?? 0),
     gaz: montantToInput(initial?.gaz ?? 0),
@@ -59,13 +69,24 @@ export default function EtudeEditor({
   }
 
   /** Enregistre l'étude ; renvoie son identifiant, ou null en cas d'échec. */
-  async function save(): Promise<string | null> {
+  async function save(ignorerDoublon = false): Promise<string | null> {
     if (email && !EMAIL_PATTERN.test(email)) {
       setNotice({ kind: "error", text: "L'email du client n'est pas valide." });
       return null;
     }
+    // Dossier client d'abord (création ou mise à jour), puis l'étude qui s'y rattache.
+    const dossier = await enregistrerDossier(supabase, fiche, ignorerDoublon);
+    if ("doublon" in dossier) {
+      setDoublon(dossier.doublon);
+      return null;
+    }
+    if ("erreur" in dossier) {
+      setNotice({ kind: "error", text: dossier.erreur });
+      return null;
+    }
+    setFiche((current) => ({ ...current, clientId: dossier.clientId }));
     const row = {
-      ...ficheVersLigne(fiche),
+      ...ficheVersLigne(fiche, dossier.clientId),
       elec_mensuel: elec,
       gaz_mensuel: gaz,
       taux: saisie.taux,
@@ -183,9 +204,9 @@ export default function EtudeEditor({
           </div>
         </div>
 
-        <EtudeTypeTabs actif="consommation" nouvelle={initial === null} />
+        <EtudeTypeTabs actif="consommation" nouvelle={initial === null} clientId={client?.id ?? null} />
 
-        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} />
+        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} supabase={supabase} />
 
         <EtudeResultats saisie={saisie} etude={etude} onChange={readOnly ? () => undefined : updateSaisie} idPrefix="etude">
           <div className="flex flex-wrap gap-2">
@@ -231,9 +252,33 @@ export default function EtudeEditor({
               {notice.text}
             </p>
           )}
-          {readOnly && <p className="text-sm text-black/55">Étude d&apos;un autre accompagnateur : consultation seule.</p>}
+          {readOnly && (
+            <p className="text-sm text-black/55">
+              Étude d&apos;un autre accompagnateur : consultation seule{suiviModifiable ? ", sauf le suivi commercial" : ""}.
+            </p>
+          )}
         </EtudeResultats>
+
+        <SuiviCommercialBloc etudeId={id} initial={initial?.suivi ?? null} modifiable={suiviModifiable} />
       </div>
+
+      {doublon && (
+        <ClientExistantDialog
+          client={doublon}
+          onUtiliser={() => {
+            updateFiche(ficheDepuisClient(doublon));
+            setDoublon(null);
+            setNotice({ kind: "ok", text: "Fiche reprise du dossier client : vérifiez-la puis enregistrez l'étude." });
+          }}
+          onCreerQuandMeme={() => {
+            setDoublon(null);
+            void run(async () => {
+              if (await save(true)) setNotice({ kind: "ok", text: "Étude enregistrée." });
+            });
+          }}
+          onAnnuler={() => setDoublon(null)}
+        />
+      )}
 
       <EtudeImpression
         etude={etude}

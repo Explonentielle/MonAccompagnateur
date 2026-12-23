@@ -2,12 +2,13 @@ import Link from "next/link";
 import type { Profile } from "@/lib/espace-pro";
 import { displayName } from "@/lib/espace-pro";
 
-type Section = "prospection" | "etudes" | "equipe" | "compte";
+type Section = "prospection" | "clients" | "etudes" | "equipe" | "compte";
 
 /** Barre de navigation de l'espace pro (masquée à l'impression). */
 export default function EspaceProNav({ profile, current }: { profile: Profile; current: Section }) {
   const links: { section: Section; href: string; label: string }[] = [
     { section: "prospection", href: "/prospection", label: "Prospection" },
+    { section: "clients", href: "/prospection/clients", label: "Clients" },
     { section: "etudes", href: "/prospection/etudes", label: "Études" },
     ...(profile.role === "admin" ? [{ section: "equipe" as const, href: "/prospection/equipe", label: "Équipe" }] : []),
   ];

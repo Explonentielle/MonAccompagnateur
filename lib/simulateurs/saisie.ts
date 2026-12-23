@@ -2,8 +2,17 @@
  * Saisie des simulateurs photovoltaïque et pompe à chaleur : lecture des nombres (virgule acceptée),
  * contrôles du cahier des charges, et résumé commun à l'écran, au PDF, au partage et à l'email.
  */
-import { calculerPac, TAUX_ELEC_PAC, TAUX_ELEC_PAC_DEFAUT, TAUX_GAZ_PAC, TAUX_GAZ_PAC_DEFAUT } from "./pac";
-import type { EntreePac, ResultatPac, TauxElecPac, TauxGazPac } from "./pac";
+import {
+  calculerDimensionnement,
+  calculerPac,
+  calculerResteACharge,
+  HORIZON_PAC,
+  TAUX_ELEC_PAC,
+  TAUX_ELEC_PAC_DEFAUT,
+  TAUX_GAZ_PAC,
+  TAUX_GAZ_PAC_DEFAUT,
+} from "./pac";
+import type { DimensionnementPac, EntreePac, ResultatPac, TauxElecPac, TauxGazPac } from "./pac";
 import { calculerPv, TAUX_ELEC_PV, TAUX_ELEC_PV_DEFAUT } from "./pv";
 import type { EntreePv, ResultatPv, TauxElecPv } from "./pv";
 
@@ -41,6 +50,11 @@ const decimales4 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
 /** « 1 326,60 € » : précision conservée dans les calculs, arrondi au centime à l'affichage. */
 export function formatEurosCentimes(value: number): string {
   return `${euros2.format(value)} €`;
+}
+
+/** « 9,00 » : toujours deux décimales (puissance de dimensionnement). */
+export function formatDeuxDecimales(value: number): string {
+  return euros2.format(value);
 }
 
 /** « 3 297,14 » ; jusqu'à 4 décimales pour un prix au kWh (« 0,2015 »). */
@@ -134,6 +148,10 @@ export function saisiePvDepuis(donnees: unknown): SaisiePv {
 /* ---------------------------- Pompe à chaleur ----------------------------- */
 
 export interface SaisiePac {
+  surface: string; // m², dimensionnement
+  hauteur: string; // m, dimensionnement
+  coefficientG: string; // W/(m³·K), dimensionnement
+  deltaT: string; // °C ou K, dimensionnement
   puissance: string; // kW
   scop: string;
   jours: string;
@@ -145,12 +163,17 @@ export interface SaisiePac {
   prixKwh: string; // €/kWh TTC
   gazActuel: string; // €/an
   elecEcsActuelle: string; // €/an
-  investissement: string; // € TTC net global
+  prixTotal: string; // € TTC, prix total de l'installation
+  aides: string; // € ; vide = 0
   tauxElec: TauxElecPac;
   tauxGaz: TauxGazPac;
 }
 
 export const SAISIE_PAC_VIDE: SaisiePac = {
+  surface: "",
+  hauteur: "",
+  coefficientG: "",
+  deltaT: "",
   puissance: "",
   scop: "",
   jours: "",
@@ -162,7 +185,8 @@ export const SAISIE_PAC_VIDE: SaisiePac = {
   prixKwh: "",
   gazActuel: "",
   elecEcsActuelle: "",
-  investissement: "",
+  prixTotal: "",
+  aides: "",
   tauxElec: TAUX_ELEC_PAC_DEFAUT,
   tauxGaz: TAUX_GAZ_PAC_DEFAUT,
 };
@@ -171,6 +195,21 @@ type ChampPac = Exclude<keyof SaisiePac, "tauxElec" | "tauxGaz">;
 export type ErreursPac = Partial<Record<ChampPac, string>>;
 
 export const CHAMPS_ECS: ChampPac[] = ["ecsPuissance", "ecsJours", "ecsHeures", "ecsCoefficient"];
+export const CHAMPS_DIMENSIONNEMENT: ChampPac[] = ["surface", "hauteur", "coefficientG", "deltaT"];
+
+/**
+ * Dimensionnement : contrôlé à part, il ne bloque ni ne modifie le calcul de rentabilité.
+ * Valeur manquante ou invalide → résultat concerné « À compléter » (null).
+ */
+export function analyserDimensionnement(saisie: SaisiePac): DimensionnementPac & { erreurs: ErreursPac } {
+  const erreurs: ErreursPac = {};
+  for (const champ of CHAMPS_DIMENSIONNEMENT) {
+    const erreur = controler(saisie[champ], POSITIF);
+    if (erreur) erreurs[champ] = erreur;
+  }
+  const lire = (champ: ChampPac) => (erreurs[champ] ? null : lireNombre(saisie[champ]));
+  return { ...calculerDimensionnement(lire("surface"), lire("hauteur"), lire("coefficientG"), lire("deltaT")), erreurs };
+}
 
 export type EtatEcs = "vide" | "partiel" | "complet";
 
@@ -195,7 +234,8 @@ export function analyserPac(saisie: SaisiePac): { entree: EntreePac | null; erre
     ["prixKwh", POSITIF],
     ["gazActuel", POSITIF_OU_NUL],
     ["elecEcsActuelle", POSITIF_OU_NUL],
-    ["investissement", POSITIF_OU_NUL],
+    ["prixTotal", POSITIF_OU_NUL],
+    ["aides", POSITIF_OU_NUL],
   ];
   for (const [champ, regle] of regles) {
     const erreur = controler(saisie[champ], regle);
@@ -230,15 +270,25 @@ export function analyserPac(saisie: SaisiePac): { entree: EntreePac | null; erre
       elecEcsActuelle: valeur("elecEcsActuelle"),
       tauxElec: saisie.tauxElec,
       tauxGaz: saisie.tauxGaz,
-      investissement: n("investissement"),
+      resteACharge: resteAChargePac(saisie),
     },
   };
 }
 
+/** Reste à charge TTC recalculé dès la saisie ; null si le prix manque ou si un montant est illisible. */
+export function resteAChargePac(saisie: SaisiePac): number | null {
+  const prix = lireNombre(saisie.prixTotal);
+  const aides = lireNombre(saisie.aides);
+  if (Number.isNaN(prix) || Number.isNaN(aides) || (prix !== null && prix < 0) || (aides !== null && aides < 0)) return null;
+  return calculerResteACharge(prix, aides);
+}
+
 export function saisiePacDepuis(donnees: unknown): SaisiePac {
   const source = (donnees && typeof donnees === "object" ? donnees : {}) as Record<string, unknown>;
-  const texte = (key: ChampPac) => (typeof source[key] === "string" ? (source[key] as string).slice(0, 30) : "");
+  const lire = (key: string) => (typeof source[key] === "string" ? (source[key] as string).slice(0, 30) : "");
   const champs = Object.keys(SAISIE_PAC_VIDE).filter((key) => key !== "tauxElec" && key !== "tauxGaz") as ChampPac[];
+  // Études enregistrées avant l'ajout des aides : l'ancien « investissement net global » devient le prix total, sans aide.
+  const texte = (champ: ChampPac) => (champ === "prixTotal" && !("prixTotal" in source) ? lire("investissement") : lire(champ));
   return {
     ...(Object.fromEntries(champs.map((champ) => [champ, texte(champ)])) as Record<ChampPac, string>),
     tauxElec: TAUX_ELEC_PAC.find((t) => t === source.tauxElec) ?? TAUX_ELEC_PAC_DEFAUT,
@@ -262,6 +312,16 @@ export const LIMITE_PV =
   "Projection haute à production constante, sans entretien ni remplacement. Économies réelles non garanties.";
 export const LIMITE_PAC =
   "Estimation à performances constantes, sans frais d'entretien, de financement ni de remplacement. Seuls les usages remplacés sont comptés. Économies réelles non garanties.";
+
+export const MENTION_AIDES = "Aides estimées, sous réserve d'éligibilité et de validation.";
+export const MENTION_DIMENSIONNEMENT =
+  "Dimensionnement : résultat indicatif (méthode simplifiée G × V × ΔT), validation technique par l'installateur. Il ne remplace pas une étude thermique.";
+
+/** « Année 2 », « Immédiat (0 an) », ou « Non atteint sur 20 ans ». */
+export function formatRetour(retour: number | null): string {
+  if (retour === null) return `Non atteint sur ${HORIZON_PAC} ans`;
+  return retour === 0 ? "Immédiat (0 an)" : `Année ${retour}`;
+}
 
 const signe = (value: number) => (value < 0 ? `${formatEurosCentimes(value)} (perte)` : formatEurosCentimes(value));
 
@@ -333,9 +393,33 @@ export function resumerPac(saisie: SaisiePac, resultat: ResultatPac | null, ecs:
   ajouter("Prix du kWh électrique TTC", saisie.prixKwh, " €/kWh", 4);
   ajouter("Gaz actuel (usages remplacés)", saisie.gazActuel, " €/an");
   if (ecs === "complet") ajouter("Électricité actuelle de l'eau chaude", saisie.elecEcsActuelle, " €/an");
-  const investissement = lireNombre(saisie.investissement);
+  const prixTotal = lireNombre(saisie.prixTotal);
+  const reste = resteAChargePac(saisie);
 
   const sections: ResumeEtude["sections"] = [{ titre: "Votre projet", lignes: projet }];
+  // Dimensionnement : restitué dès qu'une valeur est saisie (anciennes études sans valeurs : bloc absent).
+  const avecDimensionnement = CHAMPS_DIMENSIONNEMENT.some((champ) => saisie[champ].trim() !== "");
+  if (avecDimensionnement) {
+    const dimensionnement = analyserDimensionnement(saisie);
+    const valeur = (champ: ChampPac, unite: string) => {
+      const nombre = dimensionnement.erreurs[champ] ? null : lireNombre(saisie[champ]);
+      return nombre === null ? "À compléter" : `${formatNombre(nombre)} ${unite}`;
+    };
+    sections.push({
+      titre: "Dimensionnement de la pompe à chaleur",
+      lignes: [
+        ["Surface chauffée", valeur("surface", "m²")],
+        ["Hauteur moyenne sous plafond", valeur("hauteur", "m")],
+        ["Coefficient de déperdition G", valeur("coefficientG", "W/m³·K")],
+        ["Delta T confort / extérieur", valeur("deltaT", "°C")],
+        ["Volume chauffé (calculé)", dimensionnement.volume === null ? "À compléter" : `${formatNombre(dimensionnement.volume)} m³`],
+        [
+          "Puissance thermique min. estimée",
+          dimensionnement.puissance === null ? "À compléter" : `${formatDeuxDecimales(dimensionnement.puissance)} kW`,
+        ],
+      ],
+    });
+  }
   const cles: [string, string][] = [];
   if (resultat) {
     sections.push({
@@ -355,10 +439,25 @@ export function resumerPac(saisie: SaisiePac, resultat: ResultatPac | null, ecs:
         }`,
       ]),
     });
-    if (investissement !== null && resultat.gainNet[10] !== null && resultat.gainNet[20] !== null) {
-      sections.push({ titre: "Investissement", lignes: [["Investissement net global TTC", formatEurosCentimes(investissement)]] });
-      cles.push(["Gain net à 10 ans", signe(resultat.gainNet[10])], ["Gain net à 20 ans", signe(resultat.gainNet[20])]);
+    const { gainNet } = resultat;
+    if (gainNet[5] !== null && gainNet[10] !== null && gainNet[20] !== null) {
+      cles.push(
+        ["Gain net à 5 ans", signe(gainNet[5])],
+        ["Gain net à 10 ans", signe(gainNet[10])],
+        ["Gain net à 20 ans", signe(gainNet[20])],
+        ["Retour sur investissement", formatRetour(resultat.retour)],
+      );
     }
+  }
+  if (prixTotal !== null && reste !== null) {
+    sections.push({
+      titre: "Investissement",
+      lignes: [
+        ["Prix total de l'installation TTC", formatEurosCentimes(prixTotal)],
+        ["Aides et primes estimées", formatEurosCentimes(lireNombre(saisie.aides) ?? 0)],
+        ["Reste à charge TTC", reste < 0 ? `${formatEurosCentimes(reste)} (solde théorique)` : formatEurosCentimes(reste)],
+      ],
+    });
   }
   return {
     titre: "Rentabilité pompe à chaleur",
@@ -370,7 +469,9 @@ export function resumerPac(saisie: SaisiePac, resultat: ResultatPac | null, ecs:
         ? "Chauffage et eau chaude sanitaire : une seule facture électrique projetée."
         : "Chauffage seul : aucune eau chaude sanitaire incluse dans l'étude.",
       "Heures de chauffe exprimées en heures équivalentes à pleine puissance.",
-      "Investissement net global TTC (chauffage et eau chaude installés), aides éventuelles déduites.",
+      "Gain net calculé sur le reste à charge TTC (chauffage et eau chaude installés).",
+      MENTION_AIDES,
+      ...(avecDimensionnement ? [MENTION_DIMENSIONNEMENT] : []),
     ],
     limite: LIMITE_PAC,
   };
