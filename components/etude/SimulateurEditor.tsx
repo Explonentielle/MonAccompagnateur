@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import EtudeTypeTabs from "@/components/etude/EtudeTypeTabs";
 import ClientExistantDialog from "@/components/etude/ClientExistantDialog";
+import CorbeilleBandeau from "@/components/etude/CorbeilleBandeau";
+import { useCorbeille } from "@/components/etude/useCorbeille";
 import FicheClient, { EMAIL_PATTERN, enregistrerDossier, ficheDepuis, ficheDepuisClient, ficheVersLigne } from "@/components/etude/FicheClient";
 import type { Fiche } from "@/components/etude/FicheClient";
 import type { ClientRecord } from "@/lib/clients";
@@ -49,9 +50,11 @@ export default function SimulateurEditor({
   type,
   initial,
   accompagnateur,
-  readOnly = false,
+  readOnly: lectureSeule = false,
   suiviModifiable = true,
   client = null,
+  isAdmin = false,
+  autreAuteur = false,
 }: {
   type: TypeSimulateur;
   initial: EtudeRecord | null;
@@ -61,8 +64,14 @@ export default function SimulateurEditor({
   readOnly?: boolean;
   /** Suivi commercial : modifiable par l'auteur et par un administrateur. */
   suiviModifiable?: boolean;
+  /** Administrateur : suppression vers la corbeille, restauration et effacement définitif. */
+  isAdmin?: boolean;
+  /** Étude d'un autre accompagnateur, ouverte par un administrateur. */
+  autreAuteur?: boolean;
 }) {
-  const router = useRouter();
+  // Une étude supprimée (visible d'un administrateur seulement) se consulte sans modification, jusqu'à sa restauration.
+  const supprimeLe = initial?.supprimeLe ?? null;
+  const readOnly = lectureSeule || supprimeLe !== null;
   const [supabase] = useState(createClient);
   const [id, setId] = useState(initial?.id ?? null);
   const [fiche, setFiche] = useState<Fiche>(() => ficheDepuis(initial, client));
@@ -105,7 +114,7 @@ export default function SimulateurEditor({
       return null;
     }
     // Dossier client d'abord (création ou mise à jour), puis l'étude qui s'y rattache.
-    const dossier = await enregistrerDossier(supabase, fiche, ignorerDoublon);
+    const dossier = await enregistrerDossier(supabase, fiche, ignorerDoublon, !autreAuteur);
     if ("doublon" in dossier) {
       setDoublon(dossier.doublon);
       return null;
@@ -200,17 +209,7 @@ export default function SimulateurEditor({
       setNotice({ kind: "ok", text: `Étude envoyée à ${email}.` });
     });
 
-  const handleDelete = () =>
-    run(async () => {
-      if (!id || !window.confirm("Supprimer définitivement cette étude ?")) return;
-      const { error } = await supabase.from("etudes").delete().eq("id", id);
-      if (error) {
-        setNotice({ kind: "error", text: "La suppression a échoué." });
-        return;
-      }
-      router.push("/prospection/etudes");
-      router.refresh();
-    });
+  const corbeille = useCorbeille({ table: "etudes", id, isAdmin, retour: "/prospection/etudes", libelle: "cette étude", setNotice, run });
 
   return (
     <>
@@ -234,7 +233,17 @@ export default function SimulateurEditor({
 
         <EtudeTypeTabs actif={type} nouvelle={initial === null} clientId={client?.id ?? null} />
 
-        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} supabase={supabase} />
+        {supprimeLe && (
+          <CorbeilleBandeau
+            libelle="Cette étude"
+            supprimeLe={supprimeLe}
+            busy={busy}
+            onRestaurer={() => void corbeille.restaurer()}
+            onEffacer={() => void corbeille.effacer()}
+          />
+        )}
+
+        <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} supabase={supabase} autreAuteur={autreAuteur} />
 
         {type === "pv" ? (
           <PvForm
@@ -294,7 +303,7 @@ export default function SimulateurEditor({
             {!readOnly && id && (
               <button
                 type="button"
-                onClick={() => void handleDelete()}
+                onClick={() => void corbeille.supprimer()}
                 disabled={busy}
                 className="ml-auto rounded-xl px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
               >
@@ -312,14 +321,14 @@ export default function SimulateurEditor({
               {notice.text}
             </p>
           )}
-          {readOnly && (
+          {lectureSeule && (
             <p className="text-sm text-black/55">
               Étude d&apos;un autre accompagnateur : consultation seule{suiviModifiable ? ", sauf le suivi commercial" : ""}.
             </p>
           )}
         </div>
 
-        <SuiviCommercialBloc etudeId={id} initial={initial?.suivi ?? null} modifiable={suiviModifiable} />
+        <SuiviCommercialBloc etudeId={id} initial={initial?.suivi ?? null} modifiable={suiviModifiable && supprimeLe === null} />
       </div>
 
       {doublon && (

@@ -30,6 +30,7 @@ export type Database = {
           donnees: Json;
           resultats: Json;
           statut: string | null;
+          supprime_le: string | null;
           produit: string;
           prix_ttc: number | null;
           suivi_maj_le: string | null;
@@ -56,6 +57,7 @@ export type Database = {
           donnees?: Json;
           resultats?: Json;
           statut?: string | null;
+          supprime_le?: string | null;
           produit?: string;
           prix_ttc?: number | null;
           suivi_maj_le?: string | null;
@@ -82,6 +84,7 @@ export type Database = {
           donnees?: Json;
           resultats?: Json;
           statut?: string | null;
+          supprime_le?: string | null;
           produit?: string;
           prix_ttc?: number | null;
           suivi_maj_le?: string | null;
@@ -116,6 +119,7 @@ export type Database = {
           email: string | null;
           id: string;
           nom: string;
+          supprime_le: string | null;
           telephone: string | null;
           updated_at: string;
           user_id: string;
@@ -130,6 +134,7 @@ export type Database = {
           email?: string | null;
           id?: string;
           nom?: string;
+          supprime_le?: string | null;
           telephone?: string | null;
           updated_at?: string;
           user_id?: string;
@@ -144,6 +149,7 @@ export type Database = {
           email?: string | null;
           id?: string;
           nom?: string;
+          supprime_le?: string | null;
           telephone?: string | null;
           updated_at?: string;
           user_id?: string;
@@ -166,6 +172,7 @@ export type Database = {
           numero: string;
           resultat: string;
           rue: string;
+          supprime_le: string | null;
           user_id: string;
         };
         Insert: {
@@ -175,6 +182,7 @@ export type Database = {
           numero?: string;
           resultat: string;
           rue: string;
+          supprime_le?: string | null;
           user_id?: string;
         };
         Update: {
@@ -184,6 +192,7 @@ export type Database = {
           numero?: string;
           resultat?: string;
           rue?: string;
+          supprime_le?: string | null;
           user_id?: string;
         };
         Relationships: [
@@ -252,6 +261,10 @@ export type Database = {
     };
     Functions: {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      supprimer_client: { Args: { p_id: string }; Returns: boolean };
+      supprimer_etude: { Args: { p_id: string }; Returns: boolean };
+      supprimer_portes: { Args: { p_ids: string[] }; Returns: number };
+      supprimer_portes_du_compte: { Args: { p_user: string }; Returns: number };
     };
     Enums: {
       [_ in never]: never;

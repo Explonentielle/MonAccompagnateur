@@ -29,11 +29,19 @@ export default async function ClientsPage({ searchParams }: PageProps<"/prospect
   // Chacun voit ses dossiers ; un administrateur voit ceux de toute l'équipe (règles d'accès de la base).
   const { data, error } = await supabase
     .from("clients")
-    .select("*, auteur:profiles(nom, email), etudes(id, type, statut)")
+    .select("*, auteur:profiles(nom, email), etudes(id, type, statut, supprime_le)")
     .order("updated_at", { ascending: false })
     .limit(500);
 
-  const tous = (data ?? []).map((row) => ({ ...toClientRecord(row), auteur: row.auteur, etudes: row.etudes ?? [] }));
+  // Dossiers et études supprimés : jamais renvoyés à un accompagnateur ; un administrateur les voit dans la corbeille.
+  const lignes = (data ?? []).map((row) => ({
+    ...toClientRecord(row),
+    auteur: row.auteur,
+    etudes: (row.etudes ?? []).filter((etude) => !etude.supprime_le),
+  }));
+  const supprimes = lignes.filter((client) => client.supprimeLe !== null);
+  const corbeille = isAdmin && params.corbeille === "1";
+  const tous = corbeille ? supprimes : lignes.filter((client) => client.supprimeLe === null);
   const needle = normalize(q);
   const clients = needle
     ? tous.filter((client) =>
@@ -47,10 +55,22 @@ export default async function ClientsPage({ searchParams }: PageProps<"/prospect
       <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold">Clients</h1>
+            <h1 className="text-3xl font-extrabold">{corbeille ? "Dossiers supprimés" : "Clients"}</h1>
             <p className="mt-1 text-black/60">
-              Un dossier par client, avec toutes ses études. Il se crée à l&apos;enregistrement de sa première étude.
+              {corbeille
+                ? "Masqués dans l'espace de leur auteur. Ouvrez-en un pour le restaurer ou l'effacer définitivement."
+                : "Un dossier par client, avec toutes ses études. Il se crée à l'enregistrement de sa première étude."}
             </p>
+            {isAdmin && (supprimes.length > 0 || corbeille) && (
+              <Link
+                href={corbeille ? "/prospection/clients" : "/prospection/clients?corbeille=1"}
+                className="mt-2 inline-block text-sm font-semibold text-primary-dark underline"
+              >
+                {corbeille
+                  ? "← Retour aux clients"
+                  : `Corbeille : ${supprimes.length} dossier${supprimes.length > 1 ? "s" : ""} supprimé${supprimes.length > 1 ? "s" : ""}`}
+              </Link>
+            )}
           </div>
           <Link
             href="/prospection/etudes/nouvelle"
@@ -62,6 +82,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/prospect
 
         {tous.length > 0 && (
           <form method="get" action="/prospection/clients" className="flex gap-2">
+            {corbeille && <input type="hidden" name="corbeille" value="1" />}
             <input
               type="search"
               name="q"

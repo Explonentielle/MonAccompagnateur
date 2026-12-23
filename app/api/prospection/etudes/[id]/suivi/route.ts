@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getProfile } from "@/lib/espace-pro";
 import { PRIX_MAX, PRODUIT_MAX, isStatut } from "@/lib/suivi-commercial";
-import { createAdminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -63,17 +62,10 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/prospectio
 
   const majLe = new Date().toISOString();
   changes.suivi_maj_le = majLe;
-  try {
-    // L'auteur passe par ses propres droits ; l'administrateur, qui ne peut pas modifier l'étude d'un autre
-    // par les règles d'accès, passe par le client serveur, limité ici aux trois champs du suivi.
-    const client = auteur ? supabase : createAdminClient();
-    const { error: updateError } = await client.from("etudes").update(changes).eq("id", id);
-    if (updateError) {
-      console.error("Suivi commercial non enregistré :", updateError);
-      return errorResponse("L'enregistrement a échoué. Réessayez.", 500);
-    }
-  } catch (cause) {
-    console.error("Suivi commercial non enregistré :", cause);
+  // Les règles d'accès de la base autorisent l'auteur (étude active) et les administrateurs.
+  const { error: updateError } = await supabase.from("etudes").update(changes).eq("id", id);
+  if (updateError) {
+    console.error("Suivi commercial non enregistré :", updateError);
     return errorResponse("L'enregistrement a échoué. Réessayez.", 500);
   }
   return NextResponse.json({ majLe });

@@ -49,7 +49,11 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
     .order("created_at", { ascending: false })
     .limit(500);
 
-  const toutes = (data ?? []).map((row) => ({ ...toEtudeRecord(row), auteur: row.auteur }));
+  // Études supprimées : jamais renvoyées à un accompagnateur ; un administrateur les consulte dans la corbeille.
+  const lignes = (data ?? []).map((row) => ({ ...toEtudeRecord(row), auteur: row.auteur }));
+  const supprimees = lignes.filter((etude) => etude.supprimeLe !== null);
+  const corbeille = isAdmin && params.corbeille === "1";
+  const toutes = corbeille ? supprimees : lignes.filter((etude) => etude.supprimeLe === null);
 
   // Filtre par accompagnateur (administrateur) : liste des auteurs présents, avec leur nombre d'études.
   const auteurs = new Map<string, { nom: string; count: number }>();
@@ -81,6 +85,7 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
     statut: FiltreStatut | null = statutActif,
   ) => {
     const search = new URLSearchParams();
+    if (corbeille) search.set("corbeille", "1");
     if (auteur) search.set("auteur", auteur);
     if (type) search.set("type", type);
     if (statut) search.set("statut", statut);
@@ -95,12 +100,22 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
       <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold">Études</h1>
+            <h1 className="text-3xl font-extrabold">{corbeille ? "Études supprimées" : "Études"}</h1>
             <p className="mt-1 text-black/60">
-              {isAdmin
-                ? "Les études de toute l'équipe. Vous pouvez consulter celles des autres et modifier leur suivi commercial ; seul leur auteur peut modifier l'étude."
-                : "Vos études : consommation, rentabilité photovoltaïque et rentabilité pompe à chaleur."}
+              {corbeille
+                ? "Masquées dans l'espace de leur auteur. Ouvrez-en une pour la restaurer ou l'effacer définitivement."
+                : isAdmin
+                  ? "Les études de toute l'équipe : vous pouvez consulter et modifier celles des autres."
+                  : "Vos études : consommation, rentabilité photovoltaïque et rentabilité pompe à chaleur."}
             </p>
+            {isAdmin && (supprimees.length > 0 || corbeille) && (
+              <Link
+                href={corbeille ? "/prospection/etudes" : "/prospection/etudes?corbeille=1"}
+                className="mt-2 inline-block text-sm font-semibold text-primary-dark underline"
+              >
+                {corbeille ? "← Retour aux études" : `Corbeille : ${supprimees.length} étude${supprimees.length > 1 ? "s" : ""} supprimée${supprimees.length > 1 ? "s" : ""}`}
+              </Link>
+            )}
           </div>
           <Link
             href="/prospection/etudes/nouvelle"
@@ -113,6 +128,7 @@ export default async function EtudesPage({ searchParams }: PageProps<"/prospecti
         {toutes.length > 0 && (
           <div className="space-y-3">
             <form method="get" action="/prospection/etudes" className="flex gap-2">
+              {corbeille && <input type="hidden" name="corbeille" value="1" />}
               {auteurActif && <input type="hidden" name="auteur" value={auteurActif} />}
               {typeActif && <input type="hidden" name="type" value={typeActif} />}
               {statutActif && <input type="hidden" name="statut" value={statutActif} />}

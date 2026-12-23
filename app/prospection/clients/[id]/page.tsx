@@ -33,8 +33,11 @@ export default async function ClientPage({ params }: PageProps<"/prospection/cli
     .select("*, auteur:profiles(nom, email)")
     .eq("client_id", id)
     .order("created_at", { ascending: false });
+  // Un accompagnateur ne reçoit que ses études actives ; un administrateur voit aussi les supprimées (signalées).
   const etudes = (lignes ?? []).map((row) => ({ ...toEtudeRecord(row), auteur: row.auteur }));
+  const actives = etudes.filter((etude) => etude.supprimeLe === null);
   const isAdmin = profile.role === "admin";
+  const supprime = client.supprimeLe !== null;
 
   return (
     <>
@@ -52,15 +55,15 @@ export default async function ClientPage({ params }: PageProps<"/prospection/cli
         </div>
         <h1 className="break-words text-2xl font-extrabold sm:text-3xl">{client.nom || "Client sans nom"}</h1>
 
-        <ClientDossier client={client} nombreEtudes={etudes.length} readOnly={!mine} />
+        <ClientDossier client={client} nombreEtudes={actives.length} readOnly={!mine && !isAdmin} isAdmin={isAdmin} />
 
         <section className="space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="text-xl font-semibold">
-              Études <span className="text-black/50">({etudes.length})</span>
+              Études <span className="text-black/50">({actives.length})</span>
             </h2>
           </div>
-          {mine && (
+          {mine && !supprime && (
             <nav aria-label="Ajouter une étude à ce dossier" className="grid gap-2 sm:grid-cols-3">
               {TYPES_ETUDE.map((type) => (
                 <Link

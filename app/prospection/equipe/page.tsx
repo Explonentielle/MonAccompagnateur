@@ -87,8 +87,9 @@ export default async function EquipePage({ searchParams }: PageProps<"/prospecti
   const [{ data: members, error }, infos, { data: portes }, { data: etudes }] = await Promise.all([
     supabase.from("profiles").select("id, email, nom, role, created_at").order("created_at"),
     authInfos(),
-    supabase.from("portes").select("user_id, resultat").gte("created_at", since),
-    supabase.from("etudes").select("user_id"),
+    // Comptes de l'équipe : éléments actifs seulement (les supprimés restent dans la corbeille).
+    supabase.from("portes").select("user_id, resultat").gte("created_at", since).is("supprime_le", null),
+    supabase.from("etudes").select("user_id").is("supprime_le", null),
   ]);
 
   const statsOf = (userId: string) => {

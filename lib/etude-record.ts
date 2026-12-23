@@ -31,6 +31,8 @@ export interface EtudeRecord {
   accordContactLe: string | null;
   /** Suivi commercial : statut, produit, prix de vente TTC. */
   suivi: SuiviCommercial;
+  /** Suppression masquée : date, ou null si active. Une étude supprimée n'est visible que d'un administrateur. */
+  supprimeLe: string | null;
   createdAt: string;
 }
 
@@ -60,6 +62,7 @@ export function toEtudeRecord(row: Tables<"etudes">): EtudeRecord {
       prixTtc: row.prix_ttc === null || row.prix_ttc === undefined ? null : Number(row.prix_ttc),
       majLe: row.suivi_maj_le ?? null,
     },
+    supprimeLe: row.supprime_le ?? null,
     createdAt: row.created_at,
   };
 }

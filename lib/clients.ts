@@ -15,6 +15,8 @@ export interface ClientRecord {
   commune: string;
   accordContact: boolean;
   accordContactLe: string | null;
+  /** Suppression masquée : date, ou null si actif. Un dossier supprimé n'est visible que d'un administrateur. */
+  supprimeLe: string | null;
   createdAt: string;
 }
 
@@ -30,6 +32,7 @@ export function toClientRecord(row: Tables<"clients">): ClientRecord {
     commune: row.commune ?? "",
     accordContact: row.accord_contact,
     accordContactLe: row.accord_contact_le,
+    supprimeLe: row.supprime_le ?? null,
     createdAt: row.created_at,
   };
 }

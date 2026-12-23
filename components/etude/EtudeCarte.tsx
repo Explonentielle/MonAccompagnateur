@@ -80,7 +80,11 @@ export default function EtudeCarte({
             <p className="break-words text-lg font-bold">{type?.label}</p>
           )}
         </div>
-        {etude.envoyeeLe ? (
+        {etude.supprimeLe ? (
+          <span className="shrink-0 rounded-full bg-black/10 px-3 py-1 text-xs font-bold text-black/60">
+            Supprimée le {formatDateFr(etude.supprimeLe)}
+          </span>
+        ) : etude.envoyeeLe ? (
           <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary-dark">Envoyée</span>
         ) : (
           <span className="shrink-0 rounded-full bg-black/5 px-3 py-1 text-xs font-bold text-black/55">Non envoyée</span>

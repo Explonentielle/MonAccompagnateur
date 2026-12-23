@@ -33,10 +33,17 @@ export interface Porte {
   commentaire: string;
 }
 
+/** Porte supprimée par son auteur : masquée pour lui, conservée en base, visible et restaurable par un administrateur. */
+export interface PorteSupprimee extends Porte {
+  supprimeeLe: string; // ISO 8601
+}
+
 export interface ProspectionData {
   objectif: number;
   portes: Porte[];
   lastExport: string | null; // ISO 8601
+  /** Corbeille : renseignée seulement pour un administrateur. */
+  corbeille?: PorteSupprimee[];
 }
 
 export const DEFAULT_OBJECTIF = 60;

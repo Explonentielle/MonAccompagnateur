@@ -24,7 +24,7 @@ export default async function NouvelleEtudePage({ searchParams }: PageProps<"/pr
   let client: ClientRecord | null = null;
   if (typeof clientParam === "string" && UUID_PATTERN.test(clientParam)) {
     const supabase = await createClient();
-    const { data } = await supabase.from("clients").select("*").eq("id", clientParam).eq("user_id", profile.id).maybeSingle();
+    const { data } = await supabase.from("clients").select("*").eq("id", clientParam).eq("user_id", profile.id).is("supprime_le", null).maybeSingle();
     client = data ? toClientRecord(data) : null;
   }
 

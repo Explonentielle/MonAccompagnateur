@@ -86,7 +86,10 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/prospectio
   const supabase = await createClient();
   const { data, error } = await supabase.from("etudes").select("*").eq("id", id).maybeSingle();
   if (error || !data) return errorResponse("Étude introuvable.", 404);
-  if (data.user_id !== profile.id) return errorResponse("Seul l'auteur de l'étude peut l'envoyer.", 403);
+  if (data.user_id !== profile.id && profile.role !== "admin") {
+    return errorResponse("Seuls l'auteur de l'étude et un administrateur peuvent l'envoyer.", 403);
+  }
+  if (data.supprime_le) return errorResponse("Cette étude est supprimée : restaurez-la avant de l'envoyer.", 400);
 
   const etudeRecord = toEtudeRecord(data);
   if (!EMAIL_PATTERN.test(etudeRecord.clientEmail)) return errorResponse("L'email du client n'est pas valide.", 400);

@@ -105,7 +105,13 @@ export type ResultatDossier = { clientId: string } | { doublon: ClientRecord } |
  * les coordonnées sur toutes ses études), sinon création. Avant une création, un dossier existant
  * avec le même email (ou, sans email, le même téléphone) est signalé comme doublon.
  */
-export async function enregistrerDossier(supabase: SupabaseNavigateur, fiche: Fiche, ignorerDoublon = false): Promise<ResultatDossier> {
+export async function enregistrerDossier(
+  supabase: SupabaseNavigateur,
+  fiche: Fiche,
+  ignorerDoublon = false,
+  /** false : étude d'un autre accompagnateur ouverte par un administrateur (le dossier doit déjà exister). */
+  creationAutorisee = true,
+): Promise<ResultatDossier> {
   if (!fiche.nom.trim()) return { erreur: "Indiquez le nom du client : il sert à retrouver son dossier." };
   const ligne = ficheVersClient(fiche);
 
@@ -120,6 +126,9 @@ export async function enregistrerDossier(supabase: SupabaseNavigateur, fiche: Fi
     }
     return { clientId: fiche.clientId };
   }
+  if (!creationAutorisee) {
+    return { erreur: "Cette étude n'a pas de dossier client : seul son auteur peut en créer un." };
+  }
 
   const {
     data: { session },
@@ -127,7 +136,7 @@ export async function enregistrerDossier(supabase: SupabaseNavigateur, fiche: Fi
   if (!session) return { erreur: "Session expirée : reconnectez-vous." };
 
   if (!ignorerDoublon && (ligne.email || ligne.telephone)) {
-    const requete = supabase.from("clients").select("*").eq("user_id", session.user.id).limit(1);
+    const requete = supabase.from("clients").select("*").eq("user_id", session.user.id).is("supprime_le", null).limit(1);
     const { data } = await (ligne.email ? requete.ilike("email", ligne.email.replace(/[%_\\]/g, "\\$&")) : requete.eq("telephone", ligne.telephone ?? ""));
     if (data && data.length > 0) return { doublon: toClientRecord(data[0]) };
   }
@@ -161,6 +170,7 @@ function RechercheClient({ supabase, onChoisir }: { supabase: SupabaseNavigateur
         .from("clients")
         .select("*")
         .eq("user_id", session.user.id)
+        .is("supprime_le", null)
         .or(`nom.ilike.%${terme}%,email.ilike.%${terme}%,telephone.ilike.%${terme}%,commune.ilike.%${terme}%`)
         .order("updated_at", { ascending: false })
         .limit(8);
@@ -227,6 +237,7 @@ export default function FicheClient({
   readOnly,
   supabase,
   dansDossier = false,
+  autreAuteur = false,
 }: {
   fiche: Fiche;
   onChange: (changes: Partial<Fiche>) => void;
@@ -234,6 +245,8 @@ export default function FicheClient({
   supabase: SupabaseNavigateur;
   /** Affichée dans la page du dossier client : sans recherche ni lien vers le dossier. */
   dansDossier?: boolean;
+  /** Étude d'un autre accompagnateur ouverte par un administrateur : coordonnées modifiables, client non changeable. */
+  autreAuteur?: boolean;
 }) {
   const field = (
     key: Exclude<keyof Fiche, "accordContactLe" | "clientId">,
@@ -267,7 +280,7 @@ export default function FicheClient({
             <Link href={`/prospection/clients/${fiche.clientId}`} className="font-semibold text-primary-dark underline">
               Voir le dossier client
             </Link>
-            {!readOnly && (
+            {!readOnly && !autreAuteur && (
               <button
                 type="button"
                 onClick={() => onChange(FICHE_VIDE)}
@@ -280,7 +293,7 @@ export default function FicheClient({
         )}
       </div>
 
-      {!readOnly && !fiche.clientId && !dansDossier && (
+      {!readOnly && !fiche.clientId && !dansDossier && !autreAuteur && (
         <div className="mt-4">
           <RechercheClient supabase={supabase} onChoisir={(client) => onChange(ficheDepuisClient(client))} />
         </div>

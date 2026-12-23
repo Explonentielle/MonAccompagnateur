@@ -2,7 +2,7 @@
 import type { BrowserSupabase } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/database.types";
 import { DEFAULT_OBJECTIF, isResultat } from "./prospection";
-import type { Porte, ProspectionData } from "./prospection";
+import type { Porte, PorteSupprimee, ProspectionData } from "./prospection";
 
 export type PorteDraft = Omit<Porte, "id">;
 
@@ -24,6 +24,10 @@ function fail(action: string, error: { message: string }): never {
   throw new Error(`${action} : ${error.message}`);
 }
 
+/**
+ * Portes actives et, pour un administrateur, portes supprimées (corbeille).
+ * Les règles d'accès de la base ne renvoient jamais ses portes supprimées à un accompagnateur.
+ */
 export async function fetchProspection(supabase: BrowserSupabase, userId: string): Promise<ProspectionData> {
   const [portes, settings] = await Promise.all([
     supabase.from("portes").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
@@ -32,10 +36,18 @@ export async function fetchProspection(supabase: BrowserSupabase, userId: string
   if (portes.error) fail("Chargement des portes", portes.error);
   if (settings.error) fail("Chargement de l'objectif", settings.error);
 
+  const toutes = portes.data.map((row) => ({ row, porte: toPorte(row) }));
+  const actives = toutes.filter(({ row, porte }) => porte && !row.supprime_le).map(({ porte }) => porte as Porte);
+  const corbeille: PorteSupprimee[] = toutes
+    .filter(({ row, porte }) => porte && row.supprime_le)
+    .map(({ row, porte }) => ({ ...(porte as Porte), supprimeeLe: new Date(row.supprime_le as string).toISOString() }))
+    .sort((a, b) => b.supprimeeLe.localeCompare(a.supprimeeLe));
+
   return {
     objectif: settings.data?.objectif ?? DEFAULT_OBJECTIF,
     lastExport: settings.data?.last_export ? new Date(settings.data.last_export).toISOString() : null,
-    portes: portes.data.map(toPorte).filter((porte): porte is Porte => porte !== null),
+    portes: actives,
+    corbeille,
   };
 }
 
@@ -69,14 +81,32 @@ export async function updatePortes(
   if (error) fail("Modification", error);
 }
 
+/**
+ * Suppression masquée : la porte quitte l'espace de l'accompagnateur mais reste en base (corbeille de l'administrateur).
+ * Fonction de la base : un simple UPDATE serait refusé, la porte devenant invisible pour son auteur.
+ */
 export async function deletePorte(supabase: BrowserSupabase, id: string): Promise<void> {
-  const { error } = await supabase.from("portes").delete().eq("id", id);
+  const { error } = await supabase.rpc("supprimer_portes", { p_ids: [id] });
   if (error) fail("Suppression", error);
 }
 
+/** « Tout supprimer » : même suppression masquée, pour toutes les portes actives du compte. */
 export async function deleteAllPortes(supabase: BrowserSupabase, userId: string): Promise<void> {
-  const { error } = await supabase.from("portes").delete().eq("user_id", userId);
-  if (error) fail("Réinitialisation", error);
+  const { error } = await supabase.rpc("supprimer_portes_du_compte", { p_user: userId });
+  if (error) fail("Suppression", error);
+}
+
+/** Administrateur : remet des portes supprimées dans l'espace de leur auteur. */
+export async function restorePortes(supabase: BrowserSupabase, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from("portes").update({ supprime_le: null }).in("id", ids);
+  if (error) fail("Restauration", error);
+}
+
+/** Administrateur : efface définitivement une porte de la corbeille. */
+export async function effacerPorte(supabase: BrowserSupabase, id: string): Promise<void> {
+  const { error } = await supabase.from("portes").delete().eq("id", id);
+  if (error) fail("Effacement définitif", error);
 }
 
 export async function saveSettings(

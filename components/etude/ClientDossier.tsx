@@ -2,22 +2,30 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import CorbeilleBandeau from "@/components/etude/CorbeilleBandeau";
 import FicheClient, { EMAIL_PATTERN, enregistrerDossier, ficheDepuisClient } from "@/components/etude/FicheClient";
+import { useCorbeille } from "@/components/etude/useCorbeille";
 import type { Fiche } from "@/components/etude/FicheClient";
 import type { ClientRecord } from "@/lib/clients";
 import { createClient } from "@/lib/supabase/client";
 
 type Notice = { kind: "ok" | "error"; text: string };
 
-/** Coordonnées du dossier client : modification (répercutée sur ses études) et suppression d'un dossier vide. */
+/**
+ * Coordonnées du dossier client : modification (répercutée sur ses études) et suppression masquée d'un dossier
+ * sans étude active. Un administrateur modifie les dossiers de toute l'équipe et gère la corbeille.
+ */
 export default function ClientDossier({
   client,
   nombreEtudes,
-  readOnly,
+  readOnly: lectureSeule,
+  isAdmin,
 }: {
   client: ClientRecord;
+  /** Études actives du dossier. */
   nombreEtudes: number;
   readOnly: boolean;
+  isAdmin: boolean;
 }) {
   const router = useRouter();
   const [supabase] = useState(createClient);
@@ -25,16 +33,35 @@ export default function ClientDossier({
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const readOnly = lectureSeule || client.supprimeLe !== null;
 
-  async function enregistrer() {
-    const email = fiche.email.trim();
-    if (email && !EMAIL_PATTERN.test(email)) {
-      setNotice({ kind: "error", text: "L'email du client n'est pas valide." });
-      return;
-    }
+  async function run(action: () => Promise<void>) {
     setBusy(true);
     setNotice(null);
     try {
+      await action();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const corbeille = useCorbeille({
+    table: "clients",
+    id: client.id,
+    isAdmin,
+    retour: "/prospection/clients",
+    libelle: "ce dossier client",
+    setNotice,
+    run,
+  });
+
+  const enregistrer = () =>
+    run(async () => {
+      const email = fiche.email.trim();
+      if (email && !EMAIL_PATTERN.test(email)) {
+        setNotice({ kind: "error", text: "L'email du client n'est pas valide." });
+        return;
+      }
       const resultat = await enregistrerDossier(supabase, fiche);
       if ("erreur" in resultat) {
         setNotice({ kind: "error", text: resultat.erreur });
@@ -46,26 +73,19 @@ export default function ClientDossier({
         text: nombreEtudes > 0 ? "Dossier enregistré, coordonnées mises à jour dans ses études." : "Dossier enregistré.",
       });
       router.refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function supprimer() {
-    if (!window.confirm("Supprimer définitivement ce dossier client ?")) return;
-    setBusy(true);
-    const { error } = await supabase.from("clients").delete().eq("id", client.id);
-    setBusy(false);
-    if (error) {
-      setNotice({ kind: "error", text: "La suppression a échoué." });
-      return;
-    }
-    router.push("/prospection/clients");
-    router.refresh();
-  }
+    });
 
   return (
     <div className="space-y-3">
+      {client.supprimeLe && (
+        <CorbeilleBandeau
+          libelle="Ce dossier client"
+          supprimeLe={client.supprimeLe}
+          busy={busy}
+          onRestaurer={() => void corbeille.restaurer()}
+          onEffacer={() => void corbeille.effacer()}
+        />
+      )}
       <FicheClient
         fiche={fiche}
         onChange={(changes) => {
@@ -89,7 +109,7 @@ export default function ClientDossier({
           {nombreEtudes === 0 && (
             <button
               type="button"
-              onClick={() => void supprimer()}
+              onClick={() => void corbeille.supprimer()}
               disabled={busy}
               className="ml-auto rounded-xl px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
             >
@@ -106,7 +126,7 @@ export default function ClientDossier({
           {notice.text}
         </p>
       )}
-      {readOnly && <p className="text-sm text-black/55">Dossier d&apos;un autre accompagnateur : consultation seule.</p>}
+      {lectureSeule && <p className="text-sm text-black/55">Dossier d&apos;un autre accompagnateur : consultation seule.</p>}
     </div>
   );
 }

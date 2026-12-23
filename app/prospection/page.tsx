@@ -30,6 +30,7 @@ export default async function ProspectionPage({ searchParams }: PageProps<"/pros
       <ProspectionApp
         key={initialMemberId ?? profile.id}
         userId={profile.id}
+        isAdmin={profile.role === "admin"}
         members={members}
         initialMemberId={initialMemberId}
       />

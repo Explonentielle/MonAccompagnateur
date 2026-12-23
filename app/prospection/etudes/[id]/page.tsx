@@ -25,16 +25,25 @@ export default async function EtudePage({ params }: PageProps<"/prospection/etud
 
   const etude = toEtudeRecord(data);
   const auteur = data.auteur ? displayName(data.auteur) : displayName(profile);
-  const readOnly = etude.userId !== profile.id;
-  // Suivi commercial : l'auteur et les administrateurs (cahier des charges « Statuts des études »).
-  const suiviModifiable = !readOnly || profile.role === "admin";
+  const isAdmin = profile.role === "admin";
+  const autreAuteur = etude.userId !== profile.id;
+  // Un administrateur modifie les études de toute l'équipe ; un accompagnateur ne voit que les siennes.
+  const readOnly = autreAuteur && !isAdmin;
+  const suiviModifiable = !readOnly;
 
   return (
     <>
       <EspaceProNav profile={profile} current="etudes" />
       <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 print:p-0">
         {etude.type === "consommation" ? (
-          <EtudeEditor initial={etude} accompagnateur={auteur} readOnly={readOnly} suiviModifiable={suiviModifiable} />
+          <EtudeEditor
+            initial={etude}
+            accompagnateur={auteur}
+            readOnly={readOnly}
+            suiviModifiable={suiviModifiable}
+            isAdmin={isAdmin}
+            autreAuteur={autreAuteur}
+          />
         ) : (
           <SimulateurEditor
             type={etude.type}
@@ -42,6 +51,8 @@ export default async function EtudePage({ params }: PageProps<"/prospection/etud
             accompagnateur={auteur}
             readOnly={readOnly}
             suiviModifiable={suiviModifiable}
+            isAdmin={isAdmin}
+            autreAuteur={autreAuteur}
           />
         )}
       </section>

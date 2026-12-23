@@ -15,12 +15,14 @@ import {
   portesToCsv,
   rueKey,
 } from "@/lib/prospection";
-import type { Porte, ProspectionData } from "@/lib/prospection";
+import type { Porte, PorteSupprimee, ProspectionData } from "@/lib/prospection";
 import {
   deleteAllPortes,
   deletePorte as deletePorteDb,
+  effacerPorte,
   fetchProspection,
   insertPortes,
+  restorePortes,
   saveSettings,
   updatePortes,
 } from "@/lib/prospection-db";
@@ -66,10 +68,13 @@ const byDateDesc = (a: Porte, b: Porte) => b.createdAt.localeCompare(a.createdAt
 
 export default function ProspectionApp({
   userId,
+  isAdmin = false,
   members = [],
   initialMemberId,
 }: {
   userId: string;
+  /** Administrateur : voit la corbeille (portes supprimées) et peut restaurer ou effacer définitivement. */
+  isAdmin?: boolean;
   /** Membres de l'équipe (administrateur uniquement) : permet de consulter leur prospection. */
   members?: Member[];
   initialMemberId?: string;
@@ -224,10 +229,42 @@ export default function ProspectionApp({
     setNotice({ kind: "ok", text: `RDV obtenu enregistré : ${adresseLabel(porte)}.` });
   }
 
+  /** Suppression masquée : la porte quitte l'espace ; un administrateur la retrouve dans la corbeille. */
   function deletePorte(id: string) {
-    if (!window.confirm("Supprimer cette porte ?")) return;
-    setData((current) => ({ ...current, portes: current.portes.filter((p) => p.id !== id) }));
+    if (!window.confirm(isAdmin ? "Mettre cette porte à la corbeille ?" : "Supprimer cette porte ?")) return;
+    const supprimeeLe = new Date().toISOString();
+    setData((current) => {
+      const porte = current.portes.find((p) => p.id === id);
+      return {
+        ...current,
+        portes: current.portes.filter((p) => p.id !== id),
+        corbeille: isAdmin && porte ? [{ ...porte, supprimeeLe }, ...(current.corbeille ?? [])] : current.corbeille,
+      };
+    });
     deletePorteDb(supabase, id).catch((error: unknown) => syncFailed("La suppression a échoué.", error));
+  }
+
+  /** Administrateur : remet des portes de la corbeille dans l'espace de leur auteur. */
+  function restaurer(portes: PorteSupprimee[]) {
+    const ids = new Set(portes.map((p) => p.id));
+    setData((current) => ({
+      ...current,
+      portes: [
+        ...current.portes,
+        ...portes.map((p) => ({ id: p.id, createdAt: p.createdAt, rue: p.rue, numero: p.numero, resultat: p.resultat, commentaire: p.commentaire })),
+      ].sort(byDateDesc),
+      corbeille: (current.corbeille ?? []).filter((p) => !ids.has(p.id)),
+    }));
+    restorePortes(supabase, [...ids])
+      .then(() => setNotice({ kind: "ok", text: `${ids.size} porte(s) restaurée(s).` }))
+      .catch((error: unknown) => syncFailed("La restauration a échoué.", error));
+  }
+
+  /** Administrateur : effacement définitif depuis la corbeille. */
+  function effacerDefinitivement(porte: PorteSupprimee) {
+    if (!window.confirm(`Effacer définitivement ${adresseLabel(porte)} ? Action irréversible.`)) return;
+    setData((current) => ({ ...current, corbeille: (current.corbeille ?? []).filter((p) => p.id !== porte.id) }));
+    effacerPorte(supabase, porte.id).catch((error: unknown) => syncFailed("L'effacement a échoué.", error));
   }
 
   function updatePorte(id: string, changes: Partial<PorteChanges & PassageChanges>) {
@@ -326,13 +363,21 @@ export default function ProspectionApp({
     }
   }
 
+  /** « Tout supprimer » : suppression masquée de toutes les portes du compte (corbeille pour un administrateur). */
   function resetPortes() {
-    const hint = data.lastExport ? "" : "\n\nVous n'avez encore jamais exporté : pensez à sauvegarder d'abord.";
-    if (!window.confirm(`Supprimer les ${data.portes.length} porte(s) enregistrée(s) ? Action irréversible.${hint}`)) return;
-    setData((current) => ({ ...current, portes: [] }));
+    const message = isAdmin
+      ? `Mettre les ${data.portes.length} porte(s) à la corbeille ? Vous pourrez les restaurer.`
+      : `Supprimer les ${data.portes.length} porte(s) enregistrée(s) ?`;
+    if (!window.confirm(message)) return;
+    const supprimeeLe = new Date().toISOString();
+    setData((current) => ({
+      ...current,
+      portes: [],
+      corbeille: isAdmin ? [...current.portes.map((p) => ({ ...p, supprimeeLe })), ...(current.corbeille ?? [])] : current.corbeille,
+    }));
     deleteAllPortes(supabase, userId)
-      .then(() => setNotice({ kind: "ok", text: "Données réinitialisées." }))
-      .catch((error: unknown) => syncFailed("La réinitialisation a échoué.", error));
+      .then(() => setNotice({ kind: "ok", text: "Portes supprimées." }))
+      .catch((error: unknown) => syncFailed("La suppression a échoué.", error));
   }
 
   const kpis = [
@@ -590,7 +635,7 @@ export default function ProspectionApp({
       {/* Outils : repliés, rarement utilisés */}
       <details className="group rounded-2xl border border-black/10 bg-black/[0.02] [&_summary::-webkit-details-marker]:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-secondary/75">
-          <span>Outils : export Excel{readOnly ? "" : ", import, réinitialisation"}</span>
+          <span>Outils : export Excel{readOnly ? "" : ", import, suppression"}</span>
           <span aria-hidden="true" className="transition-transform group-open:rotate-180">
             ▾
           </span>
@@ -621,7 +666,7 @@ export default function ProspectionApp({
                   disabled={data.portes.length === 0}
                   className="rounded-xl border border-red-200 px-4 py-3 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-40"
                 >
-                  Tout effacer
+                  Tout supprimer
                 </button>
               </>
             )}
@@ -639,6 +684,50 @@ export default function ProspectionApp({
           />
         </div>
       </details>
+
+      {/* Corbeille : administrateur seulement (les accompagnateurs ne voient pas leurs portes supprimées). */}
+      {isAdmin && (data.corbeille?.length ?? 0) > 0 && (
+        <details className="group rounded-2xl border border-black/10 bg-black/[0.02] [&_summary::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-secondary/75">
+            <span>
+              Corbeille : {data.corbeille?.length} porte{(data.corbeille?.length ?? 0) > 1 ? "s" : ""} supprimée
+              {(data.corbeille?.length ?? 0) > 1 ? "s" : ""}
+            </span>
+            <span aria-hidden="true" className="transition-transform group-open:rotate-180">
+              ▾
+            </span>
+          </summary>
+          <div className="space-y-3 border-t border-black/5 px-4 pb-4 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-black/60">
+                Portes supprimées par {readOnly ? viewedName ?? "ce membre" : "vous"} : masquées dans son espace, conservées ici.
+              </p>
+              <button type="button" onClick={() => restaurer(data.corbeille ?? [])} className={secondaryButtonClass}>
+                Tout restaurer
+              </button>
+            </div>
+            <ul className="divide-y divide-black/5 rounded-xl border border-black/10 bg-white">
+              {(data.corbeille ?? []).map((porte) => (
+                <li key={porte.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{adresseLabel(porte)}</span>
+                    <span className="block text-black/55">
+                      Saisie le {formatDateCourte(porte.createdAt)} · supprimée le {formatDateCourte(porte.supprimeeLe)}
+                      {porte.commentaire ? ` · ${porte.commentaire}` : ""}
+                    </span>
+                  </span>
+                  <button type="button" onClick={() => restaurer([porte])} className="font-semibold text-primary-dark underline">
+                    Restaurer
+                  </button>
+                  <button type="button" onClick={() => effacerDefinitivement(porte)} className="font-semibold text-red-700 underline">
+                    Effacer
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
     </section>
   );
 }
