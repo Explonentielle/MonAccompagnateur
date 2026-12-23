@@ -208,7 +208,7 @@ export default function EtudeEditor({
 
         <FicheClient fiche={fiche} onChange={updateFiche} readOnly={readOnly} supabase={supabase} />
 
-        <EtudeResultats saisie={saisie} etude={etude} onChange={readOnly ? () => undefined : updateSaisie} idPrefix="etude">
+        <EtudeResultats saisie={saisie} etude={etude} onChange={readOnly ? () => undefined : updateSaisie} idPrefix="etude" formules>
           <div className="flex flex-wrap gap-2">
             {!readOnly && (
               <button

@@ -4,6 +4,8 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { SCENARIOS, formatEuros, formatHausse } from "@/lib/etude";
 import type { Etude, Taux } from "@/lib/etude";
+import { formatNombre } from "@/lib/simulateurs/saisie";
+import { Formule } from "./simulateur-ui";
 
 export interface EtudeSaisie {
   elec: string;
@@ -62,6 +64,7 @@ export default function EtudeResultats({
   onChange,
   titre = "Combien vous coûtera votre énergie demain ?",
   idPrefix = "etude",
+  formules = false,
   children,
 }: {
   saisie: EtudeSaisie;
@@ -69,6 +72,8 @@ export default function EtudeResultats({
   onChange: (saisie: EtudeSaisie) => void;
   titre?: string;
   idPrefix?: string;
+  /** Espace pro : lien « Comment est-ce calculé ? » avec les formules appliquées aux chiffres saisis. */
+  formules?: boolean;
   /** Contenu ajouté sous l'histogramme (boutons d'action, appel au contact…). */
   children?: ReactNode;
 }) {
@@ -226,6 +231,18 @@ export default function EtudeResultats({
             appliquée dès la première année. Non contractuelle.
           </p>
         </div>
+
+        {formules && (
+          <Formule
+            lignes={[
+              "Facture mensuelle dans n ans = facture mensuelle actuelle × (1 + hausse)ⁿ",
+              "Dépense annuelle = 12 × facture mensuelle",
+              "Dépenses cumulées sur n ans = somme des dépenses annuelles des années 1 à n (l'année en cours n'est pas comptée)",
+              `Hausse choisie : ${etude.taux} % par an, appliquée dès la première année.`,
+              `Dans 10 ans : ${formatEuros(etude.aujourdhui.mensuel)} × ${formatNombre((1 + etude.taux / 100) ** 10, 4)} = ${formatEuros(etude.dans10.mensuel)} / mois, soit ${formatEuros(etude.dans10.annuel)} par an`,
+            ]}
+          />
+        )}
 
         {children}
       </div>

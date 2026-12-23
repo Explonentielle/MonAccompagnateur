@@ -1,9 +1,78 @@
+"use client";
+
+import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 /**
  * Briques d'écran des simulateurs (maquette du cahier des charges) :
  * cases blanches = saisie, cases vert pâle = résultats automatiques.
  */
+
+/** Bouton « i » : affiche ou masque le calcul (au toucher sur tablette, au clic sur ordinateur). */
+function BoutonFormule({ ouvert, onToggle, cible }: { ouvert: boolean; onToggle: () => void; cible: string }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={ouvert}
+      aria-controls={cible}
+      onClick={onToggle}
+      title="Voir le calcul"
+      className="-my-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full print:hidden"
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-flex h-6 w-6 items-center justify-center rounded-full border font-serif text-sm font-bold italic transition-colors ${
+          ouvert ? "border-primary-dark bg-primary-dark text-white" : "border-primary/40 bg-white text-primary-dark hover:bg-primary/10"
+        }`}
+      >
+        i
+      </span>
+      <span className="sr-only">{ouvert ? "Masquer le calcul" : "Voir le calcul"}</span>
+    </button>
+  );
+}
+
+/** Encadré du calcul : formule, puis application aux chiffres de l'étude quand ils sont connus. */
+function EncadreFormule({ id, lignes }: { id: string; lignes: string[] }) {
+  return (
+    <div id={id} className="mt-2 space-y-1 rounded-xl border border-primary/25 bg-white px-4 py-3 text-sm text-secondary/85 print:hidden">
+      <p className="text-xs font-bold uppercase tracking-wide text-primary-dark">Calcul</p>
+      {lignes.map((ligne) => (
+        <p key={ligne} className="break-words tabular-nums">
+          {ligne}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Lien « Comment est-ce calculé ? » pour un tableau ou un bloc entier. */
+export function Formule({ lignes, libelle = "Comment est-ce calculé ?" }: { lignes: string[]; libelle?: string }) {
+  const [ouvert, setOuvert] = useState(false);
+  const id = useId();
+  return (
+    <div className="print:hidden">
+      <button
+        type="button"
+        aria-expanded={ouvert}
+        aria-controls={id}
+        onClick={() => setOuvert((valeur) => !valeur)}
+        className="inline-flex items-center gap-2 py-1 text-sm font-semibold text-primary-dark"
+      >
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-6 w-6 items-center justify-center rounded-full border font-serif text-sm font-bold italic ${
+            ouvert ? "border-primary-dark bg-primary-dark text-white" : "border-primary/40 bg-white"
+          }`}
+        >
+          i
+        </span>
+        <span className="underline-offset-2 hover:underline">{ouvert ? "Masquer le calcul" : libelle}</span>
+      </button>
+      {ouvert && <EncadreFormule id={id} lignes={lignes} />}
+    </div>
+  );
+}
 
 export function Section({ numero, titre, children }: { numero: number; titre: string; children: ReactNode }) {
   return (
@@ -75,11 +144,31 @@ export function Champ({
   );
 }
 
-/** Case de résultat automatique (vert pâle). `valeur` null = données incomplètes. */
-export function Resultat({ label, valeur, unite, fort = false }: { label: string; valeur: string | null; unite?: string; fort?: boolean }) {
+/**
+ * Case de résultat automatique (vert pâle). `valeur` null = données incomplètes.
+ * `formule` : lignes du calcul, affichées sous la case par le bouton « i ».
+ */
+export function Resultat({
+  label,
+  valeur,
+  unite,
+  fort = false,
+  formule,
+}: {
+  label: string;
+  valeur: string | null;
+  unite?: string;
+  fort?: boolean;
+  formule?: string[];
+}) {
+  const [ouvert, setOuvert] = useState(false);
+  const id = useId();
   return (
     <div className="min-w-0">
-      <p className="text-sm font-bold text-secondary/80">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-bold text-secondary/80">{label}</p>
+        {formule && <BoutonFormule ouvert={ouvert} onToggle={() => setOuvert((valeur) => !valeur)} cible={id} />}
+      </div>
       <p
         className={`mt-1 flex items-baseline justify-between gap-2 rounded-xl border border-primary/20 bg-primary/[0.07] px-4 py-3 tabular-nums ${
           fort ? "text-lg font-extrabold text-primary-dark" : "font-bold text-primary-dark"
@@ -88,6 +177,7 @@ export function Resultat({ label, valeur, unite, fort = false }: { label: string
         <span className="min-w-0 break-words">{valeur ?? <span className="font-semibold text-black/35">À compléter</span>}</span>
         {unite && valeur !== null && <span className="shrink-0 text-sm font-normal text-black/50">{unite}</span>}
       </p>
+      {formule && ouvert && <EncadreFormule id={id} lignes={formule} />}
     </div>
   );
 }

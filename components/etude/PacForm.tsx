@@ -11,7 +11,8 @@ import {
   resteAChargePac,
 } from "@/lib/simulateurs/saisie";
 import type { ErreursPac, EtatEcs, SaisiePac } from "@/lib/simulateurs/saisie";
-import { Champ, ChoixTaux, Resultat, Section, TableauProjection } from "./simulateur-ui";
+import { formulesPac } from "@/lib/simulateurs/formules";
+import { Champ, ChoixTaux, Formule, Resultat, Section, TableauProjection } from "./simulateur-ui";
 
 type ChampPac = Exclude<keyof SaisiePac, "tauxElec" | "tauxGaz">;
 
@@ -53,6 +54,7 @@ export default function PacForm({
   const euros = (value: number | undefined | null) => (value === undefined || value === null ? null : formatEurosCentimes(value));
   const libelle = (annee: number) => (annee === 0 ? "Aujourd'hui" : `Dans ${annee} ans`);
   const reste = resteAChargePac(saisie);
+  const formules = formulesPac(saisie, resultat, dimensionnement, reste);
 
   return (
     <div className="space-y-8 rounded-3xl border border-black/10 bg-white p-5 sm:p-6">
@@ -79,12 +81,14 @@ export default function PacForm({
             label="Volume chauffé (calculé)"
             valeur={dimensionnement.volume === null ? null : formatNombre(dimensionnement.volume)}
             unite="m³"
+            formule={formules.volume}
           />
           <Resultat
             label="Puissance thermique min. estimée"
             valeur={dimensionnement.puissance === null ? null : formatDeuxDecimales(dimensionnement.puissance)}
             unite="kW"
             fort
+            formule={formules.puissance}
           />
         </div>
         <p className="text-xs text-black/55">
@@ -138,8 +142,14 @@ export default function PacForm({
             label="Consommation totale PAC + ECS"
             valeur={resultat ? formatNombre(resultat.consommationTotale) : null}
             unite="kWh/an"
+            formule={formules.consommation}
           />
-          <Resultat label="Dépense électrique totale" valeur={euros(resultat?.depenseElectrique)} unite="€/an" />
+          <Resultat
+            label="Dépense électrique totale"
+            valeur={euros(resultat?.depenseElectrique)}
+            unite="€/an"
+            formule={formules.depense}
+          />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <ChoixTaux
@@ -175,6 +185,7 @@ export default function PacForm({
             }),
           )}
         />
+        <Formule lignes={formules.projection} />
       </Section>
 
       <Section numero={7} titre="Investissement et gain net global">
@@ -182,7 +193,7 @@ export default function PacForm({
           {champ("prixTotal", "Prix total TTC", "€", "Chauffage et eau chaude installés.")}
           {champ("aides", "Aides et primes", "€", "Laisser vide si aucune aide.")}
           <div className="min-w-0">
-            <Resultat label="Reste à charge TTC" valeur={euros(reste)} />
+            <Resultat label="Reste à charge TTC" valeur={euros(reste)} formule={formules.reste} />
             {reste !== null && reste < 0 && (
               <p className="mt-1 text-xs text-black/55">Solde théorique : les aides dépassent le prix total.</p>
             )}
@@ -190,13 +201,14 @@ export default function PacForm({
         </div>
         <p className="text-xs text-black/55">{MENTION_AIDES}</p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Resultat label="Gain net à 5 ans" valeur={euros(resultat?.gainNet[5])} fort />
-          <Resultat label="Gain net à 10 ans" valeur={euros(resultat?.gainNet[10])} fort />
-          <Resultat label="Gain net à 20 ans" valeur={euros(resultat?.gainNet[20])} fort />
+          <Resultat label="Gain net à 5 ans" valeur={euros(resultat?.gainNet[5])} fort formule={formules.gain[5]} />
+          <Resultat label="Gain net à 10 ans" valeur={euros(resultat?.gainNet[10])} fort formule={formules.gain[10]} />
+          <Resultat label="Gain net à 20 ans" valeur={euros(resultat?.gainNet[20])} fort formule={formules.gain[20]} />
           <Resultat
             label="Retour sur investissement"
             valeur={resultat && resultat.gainNet[5] !== null ? formatRetour(resultat.retour) : null}
             fort
+            formule={formules.retour}
           />
         </div>
         <p className="text-xs text-black/55">* Inclure uniquement les usages remplacés. {LIMITE_PAC}</p>

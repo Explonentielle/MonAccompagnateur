@@ -2,7 +2,8 @@ import { TAUX_ELEC_PV } from "@/lib/simulateurs/pv";
 import type { ResultatPv } from "@/lib/simulateurs/pv";
 import { LIMITE_PV, formatEurosCentimes, lireNombre } from "@/lib/simulateurs/saisie";
 import type { ErreursPv, SaisiePv } from "@/lib/simulateurs/saisie";
-import { Champ, ChoixTaux, Resultat, Section, TableauProjection } from "./simulateur-ui";
+import { formulesPv } from "@/lib/simulateurs/formules";
+import { Champ, ChoixTaux, Formule, Resultat, Section, TableauProjection } from "./simulateur-ui";
 
 /** Étude photovoltaïque : saisie et résultats recalculés à chaque changement. */
 export default function PvForm({
@@ -37,6 +38,7 @@ export default function PvForm({
   const euros = (value: number | undefined | null) => (value === undefined || value === null ? null : formatEurosCentimes(value));
   const investissement = lireNombre(saisie.investissement);
   const parAn = (value: number | undefined) => (value === undefined ? "À compléter" : `${formatEurosCentimes(value)} / an`);
+  const formules = formulesPv(saisie, resultat);
 
   return (
     <div className="space-y-8 rounded-3xl border border-black/10 bg-white p-5 sm:p-6">
@@ -59,7 +61,12 @@ export default function PvForm({
           {champ("production", "Production annuelle estimée", "kWh/an")}
           {champ("prixKwh", "Prix actuel du kWh TTC", "€/kWh")}
         </div>
-        <Resultat label="Production annuelle estimée en euros" valeur={euros(resultat?.economieInitiale)} unite="€/an" />
+        <Resultat
+          label="Production annuelle estimée en euros"
+          valeur={euros(resultat?.economieInitiale)}
+          unite="€/an"
+          formule={formules.production}
+        />
       </Section>
 
       <Section numero={3} titre="Projection des économies d'électricité">
@@ -79,10 +86,11 @@ export default function PvForm({
             { cle: "20", cellules: ["Année 20", parAn(resultat?.economieAnnee[20])] },
           ]}
         />
+        <Formule lignes={formules.tableau} />
         <div className="grid gap-4 sm:grid-cols-3">
-          <Resultat label="Économies sur 5 ans" valeur={euros(resultat?.cumul[5])} />
-          <Resultat label="Économies sur 10 ans" valeur={euros(resultat?.cumul[10])} />
-          <Resultat label="Économies sur 20 ans" valeur={euros(resultat?.cumul[20])} />
+          <Resultat label="Économies sur 5 ans" valeur={euros(resultat?.cumul[5])} formule={formules.cumul[5]} />
+          <Resultat label="Économies sur 10 ans" valeur={euros(resultat?.cumul[10])} formule={formules.cumul[10]} />
+          <Resultat label="Économies sur 20 ans" valeur={euros(resultat?.cumul[20])} formule={formules.cumul[20]} />
         </div>
       </Section>
 
@@ -107,6 +115,7 @@ export default function PvForm({
             };
           })}
         />
+        <Formule lignes={formules.bilan} />
         <p className="text-xs text-black/55">{LIMITE_PV}</p>
       </Section>
     </div>
